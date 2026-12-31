@@ -10,3 +10,4 @@ Each decision has a short record. To change one, add a new record that replaces 
 | [0004](0004-filters-run-on-the-server.md) | Filters run on the server | Accepted |
 | [0005](0005-sending-is-off-by-default.md) | Sending is off by default | Accepted |
 | [0006](0006-dependencies.md) | Dependencies and UI stack | Accepted |
+| [0007](0007-transports-are-packages.md) | Transports are NuGet packages of their own | Accepted |

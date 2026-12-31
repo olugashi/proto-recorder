@@ -7,7 +7,7 @@ using Recorder.Core.Ports;
 
 namespace Recorder.Storage.Sqlite;
 
-/// <summary>The format of a recording. See docs/decisions/0002-one-sqlite-file-per-recording.md.</summary>
+/// <summary>The format of a recording. See docs/decisions/0003-one-sqlite-file-per-recording.md.</summary>
 internal static class RecordingFile
 {
     /// <summary>"PREC" in ASCII. It identifies the file.</summary>

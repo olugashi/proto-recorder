@@ -2,7 +2,7 @@
 
 Records the Protocol Buffers messages of a system, and sends them back to investigate what happened.
 
-> **Status: early development.** Loading an ICD works. Recording, search, replay and sending follow, in the order of the [roadmap](docs/roadmap.md).
+> **Status: early development.** Loading an ICD and recording from RabbitMQ work. Search, replay and sending follow, in the order of the [roadmap](docs/roadmap.md).
 
 It is the third tool of a family:
 
@@ -40,9 +40,35 @@ A NuGet package contains code, and loading it runs that code. Load only packages
 | --- | --- |
 | `--urls` | Address and port. Default: `http://127.0.0.1:5010`. The program has no login, so do not open it to a network that you do not trust |
 | `--Hosts` | More host names that a browser may use for the program, separated by commas |
-| `--DataFolder` | Folder for the ICD and later the recordings |
+| `--DataFolder` | Folder for the ICD, the settings and the recordings |
 
-### Test
+### Record
+
+1. Create a connection with "Connections…".
+2. On the screen "Record", choose the messages, and press "Start recording".
+3. The screen "Recordings" shows the result. A recording is one file, which can be exported to another computer.
+
+Recording takes no message away from the system. If messages are missing, the recording says so.
+
+## Use the transport in other systems
+
+Receiving and sending are NuGet packages that do not need the recorder:
+
+| Package | Content |
+| --- | --- |
+| [`MessageTransport.Abstractions`](src/MessageTransport.Abstractions/README.md) | Interfaces for any transport |
+| [`MessageTransport.RabbitMq`](src/MessageTransport.RabbitMq/README.md) | RabbitMQ, with an example |
+
+```sh
+dotnet pack src/MessageTransport.Abstractions
+dotnet pack src/MessageTransport.RabbitMq
+```
+
+The files are then in `artifacts/packages`. Every CI run on GitHub also has them as an artifact.
+
+## Test
+
+Some tests need RabbitMQ at `localhost:5672`. Without it, add `--filter "Category!=RabbitMq"`.
 
 ```sh
 dotnet test proto-recorder.slnx

@@ -12,10 +12,10 @@ The main session coordinates. It delegates to the agents in `.claude/agents/`, o
 | `software-architect` | Opus | Structure, contracts, patterns and dependencies | `docs/architecture.md`, `docs/decisions/`, interfaces in `src/Recorder.Core/Ports/`, `tests/Recorder.Architecture.Tests/`; refactoring in `src/` |
 | `ux-designer` | Sonnet | Screens, flows and texts | `docs/ux/` |
 | `core-developer` | Sonnet | Recording, replay, filters, ICD and codec | `src/Recorder.Core/`, `src/Recorder.Icd/`, their unit tests |
-| `adapter-developer` | Sonnet | Transports and storage | `src/Recorder.Transports.*/`, `src/Recorder.Storage.*/`, their unit tests |
+| `adapter-developer` | Sonnet | Transports and storage | `src/MessageTransport.*/`, `src/Recorder.Storage.*/`, their unit tests |
 | `host-developer` | Sonnet | API, composition and packaging | `src/Recorder.Host/`, its unit tests, `build/`, `Dockerfile`, `.github/` |
 | `ui-developer` | Sonnet | Web UI | `src/recorder-ui/` |
-| `qa-engineer` | Sonnet | Contract, integration and end-to-end tests | `tests/Recorder.Contract.Tests/`, `tests/Integration/`, `tests/e2e/`, `examples/` |
+| `qa-engineer` | Sonnet | Contract, integration and end-to-end tests | `tests/MessageTransport.Tests/`, `tests/Integration/`, `tests/e2e/`, `examples/` |
 | `reviewer` | Opus | Independent review | Nothing |
 
 ## Rules

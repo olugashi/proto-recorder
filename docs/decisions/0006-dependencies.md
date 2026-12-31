@@ -11,7 +11,7 @@
 | `Google.Protobuf` | BSD 3-Clause | Definitions | Yes |
 | `RabbitMQ.Client` | Apache 2.0 or MPL 2.0 | Transport | Yes |
 | `Microsoft.Data.Sqlite` | MIT | Recordings | **New** |
-| React, MUI, Zustand, SignalR client | MIT | UI, same look as proto-monitor | Yes |
+| React, MUI, Zustand | MIT | UI, same look as proto-monitor | Yes |
 | `@tanstack/react-virtual` | MIT | Tables with many rows | **New** |
 | xUnit, Vitest | Apache 2.0, MIT | Tests | Yes |
 | Playwright | Apache 2.0 | End-to-end tests | **New**, not in the product |

@@ -1,6 +1,6 @@
 ---
 name: adapter-developer
-description: Use for transports such as RabbitMQ, and for the storage of recordings, in src/Recorder.Transports.* and src/Recorder.Storage.*.
+description: Use for transports such as RabbitMQ, and for the storage of recordings, in src/MessageTransport.* and src/Recorder.Storage.*.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
 effort: medium

@@ -13,12 +13,12 @@ var settings = new ConnectionSettings(new Dictionary<string, string>
 });
 var address = new Address(new Dictionary<string, string> { ["exchange"] = "icd.oven", ["routing_key"] = "oven.reading" });
 
-// Send
+// The receiver gets the messages that are sent from now on.
+await using var receiver = await transport.OpenReceiverAsync(settings, [address], new ArrivalClock(TimeProvider.System), ct);
+
 await using var sender = await transport.OpenSenderAsync(settings, ct);
 SendResult result = await sender.SendAsync(new TransportMessage(address, "OvenReading", [], bytes), ct);
 
-// Receive
-await using var receiver = await transport.OpenReceiverAsync(settings, [address], new ArrivalClock(TimeProvider.System), ct);
 await foreach (var received in receiver.ReadAsync(ct))
 {
     if (received is MessageReceived { Message: var message })

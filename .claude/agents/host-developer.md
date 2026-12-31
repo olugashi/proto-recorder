@@ -1,6 +1,6 @@
 ---
 name: host-developer
-description: Use for the REST API, SignalR, composition, settings, Docker and CI in src/Recorder.Host and build.
+description: Use for the REST API, composition, settings, Docker and CI in src/Recorder.Host and build.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
 effort: medium
