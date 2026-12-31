@@ -1,0 +1,9 @@
+/* Minimal globals not covered by MUI CssBaseline: full-height app shell.
+   All component styling lives in MUI `sx`/theme — this file intentionally stays tiny.
+   Scrollbar coloring is theme-aware and lives in theme.ts (MuiCssBaseline overrides). */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}

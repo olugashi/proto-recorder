@@ -92,10 +92,14 @@ public class MessageCodecTests
         }
     }
 
-    [Fact]
-    public void Random_damage_is_found_like_with_generated_classes()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Random_damage_is_found_like_with_generated_classes(int seed)
     {
-        var random = new Random(5);
+        var random = new Random(seed);
         var bodies = Messages.Values.Select(m => m.ToByteArray()).Where(b => b.Length > 0).ToList();
         var valid = 0;
         for (var i = 0; i < 20000; i++)
@@ -119,7 +123,7 @@ public class MessageCodecTests
                 continue;
             }
 
-            if (decoded.Error is not null && IsReadLeniently(message))
+            if (decoded.Error is { } error && (IsReadLeniently(message) || IsNegativeLength(body, error)))
             {
                 continue;
             }
@@ -203,6 +207,10 @@ public class MessageCodecTests
     private static bool IsReadLeniently(AllTypes message) =>
         message.ByName.Count + message.ByNumber.Count + message.ByBool.Count > 0 || message.Struct is not null || message.Value is not null
         || message.WrappedInt64 is not null || message.WrappedString is not null;
+
+    /// <summary>The generated classes read a packed list with a negative length as an empty list.</summary>
+    private static bool IsNegativeLength(byte[] body, DecodeError error) =>
+        error.Code == DecodeErrorCode.Invalid && new CodedInputStream(body, error.Position, body.Length - error.Position).ReadInt32() < 0;
 
     private static DecodedMessage Decode(string type, ReadOnlyMemory<byte> body) => new MessageCodec().Decode(Samples.FromPackage, type, body);
 

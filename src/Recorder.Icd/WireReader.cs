@@ -47,9 +47,10 @@ internal struct WireReader(ReadOnlyMemory<byte> data, int start, int end)
     public (int Number, WireType Type) Tag()
     {
         var first = Position;
-        var tag = Varint();
+        // The generated classes also use only the lower 32 bits.
+        var tag = (uint)Varint();
         var number = tag >> 3;
-        if (number is 0 or > 536_870_911 || (tag & 7) > 5)
+        if (number == 0 || (tag & 7) > 5)
         {
             throw new WireException(DecodeErrorCode.Invalid, first);
         }
@@ -57,10 +58,16 @@ internal struct WireReader(ReadOnlyMemory<byte> data, int start, int end)
         return ((int)number, (WireType)(tag & 7));
     }
 
-    /// <summary>Reads a length, and returns a reader for that part.</summary>
+    /// <summary>Reads a length, of which the lower 32 bits count, and returns a reader for that part.</summary>
     public WireReader Part()
     {
-        var length = Varint();
+        var start = Position;
+        var length = (int)Varint();
+        if (length < 0)
+        {
+            throw new WireException(DecodeErrorCode.Invalid, start);
+        }
+
         var first = Position;
         Take(length);
         return new WireReader(data, first, Position);
@@ -121,15 +128,15 @@ internal struct WireReader(ReadOnlyMemory<byte> data, int start, int end)
         }
     }
 
-    private ReadOnlyMemory<byte> Take(ulong length)
+    private ReadOnlyMemory<byte> Take(int length)
     {
-        if (length > (ulong)(end - Position))
+        if (length > end - Position)
         {
             throw new WireException(DecodeErrorCode.Truncated, Position);
         }
 
-        var result = data.Slice(Position, (int)length);
-        Position += (int)length;
+        var result = data.Slice(Position, length);
+        Position += length;
         return result;
     }
 }

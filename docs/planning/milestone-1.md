@@ -7,6 +7,6 @@
 | T-103 Load an ICD (**hard**) | REC-001 | `core-developer` | `dotnet test tests/Recorder.Icd.Tests` | In review |
 | T-104 Decode messages (**hard**) | REC-003 | `core-developer` | The same, against generated classes | In review |
 | T-105 API and stored ICD | REC-001, REC-051 | `host-developer` | `dotnet test tests/Integration` | In review |
-| T-106 ICD screen. **Read:** `docs/ux/icd.md`, `docs/ux/guidelines.md` | REC-001 | `ui-developer` | `npm test` and `npm run build` in `src/recorder-ui` | Open |
+| T-106 ICD screen. **Read:** `docs/ux/icd.md`, `docs/ux/guidelines.md` | REC-001 | `ui-developer` | `npm test` and `npm run build` in `src/recorder-ui` | In review |
 
 The screen that shows the content of a message (REC-003) is part of milestone 3, because messages exist only after a recording.
