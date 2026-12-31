@@ -162,7 +162,7 @@ describe('during and after a recording', () => {
     expect((await item(/OvenAlarm/)).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText(texts.connectionLost)).toBeTruthy();
     expect(screen.getByText(texts.gapCount(1))).toBeTruthy();
-    expect(screen.getByText(/duration 00:00:05, at least 7 messages/)).toBeTruthy();
+    expect(screen.getByText(/too many messages, duration 00:00:05, at least 7 messages/)).toBeTruthy();
     expect(screen.getByText(texts.waitingFor('Topic: later'))).toBeTruthy();
     expect(screen.getByText('1.5 MB')).toBeTruthy();
     expect(screen.queryByText(texts.rejected)).toBeNull();

@@ -14,6 +14,9 @@ public sealed class RabbitMqTransport : ITransport
     public const string Password = "password";
     public const string Tls = "tls";
 
+    /// <summary>A broker that needs longer is treated as not reachable.</summary>
+    internal static readonly TimeSpan AnswerTime = TimeSpan.FromSeconds(10);
+
     public TransportDescription Description { get; } = new(
         Kind,
         "RabbitMQ",
@@ -27,8 +30,9 @@ public sealed class RabbitMqTransport : ITransport
         ],
         [
             new(RabbitMqAddressRules.Exchange, "Exchange", true),
-            new(RabbitMqAddressRules.RoutingKey, "Routing key", false, "* is one word, # is any number of words. Empty means all."),
-        ]);
+            new(RabbitMqAddressRules.RoutingKey, "Routing key", false, "* is one word, # is any number of words, and empty is all. A direct exchange needs the exact key."),
+        ],
+        [TransportFeature.ConfirmsSending, TransportFeature.KnowsReceivers]);
 
     public IAddressRules AddressRules { get; } = new RabbitMqAddressRules();
 
@@ -61,12 +65,14 @@ public sealed class RabbitMqTransport : ITransport
                 // The receiver must know when messages can be missing, so it connects again itself.
                 AutomaticRecoveryEnabled = false,
                 RequestedHeartbeat = TimeSpan.FromSeconds(10),
-                RequestedConnectionTimeout = TimeSpan.FromSeconds(10),
+                RequestedConnectionTimeout = AnswerTime,
+                HandshakeContinuationTimeout = AnswerTime,
+                ContinuationTimeout = AnswerTime,
                 Ssl = new SslOption(settings[Host], enabled: settings[Tls] == "true"),
             };
             return await factory.CreateConnectionAsync(ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             throw new TransportException(ReasonOf(ex), ex);
         }
@@ -75,6 +81,8 @@ public sealed class RabbitMqTransport : ITransport
     /// <summary>The most useful text. The outer exception usually says only that no address was reachable.</summary>
     internal static string ReasonOf(Exception ex) => ex switch
     {
+        // The client cancels when the broker does not answer in time.
+        OperationCanceledException or TimeoutException => "The broker does not answer.",
         AuthenticationFailureException => "The user or the password is wrong.",
         OperationInterruptedException { ShutdownReason: { } reason } => reason.ReplyText,
         { InnerException: { } inner } => ReasonOf(inner),

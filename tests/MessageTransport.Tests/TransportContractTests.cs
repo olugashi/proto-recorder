@@ -92,7 +92,9 @@ public abstract class TransportContractTests
 
         Assert.Equal(address, Assert.IsType<AddressMissing>(await Next(events)).Address);
         await environment.CreateAsync(address);
-        Assert.Equal(address, Assert.IsType<AddressFound>(await Next(events)).Address);
+        var found = Assert.IsType<AddressFound>(await Next(events));
+        Assert.Equal(address, found.Address);
+        Assert.True(found.Since <= found.Time);
 
         await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
         Assert.Equal(SendStatus.Accepted, (await sender.SendAsync(Message(address, 1), None)).Status);
@@ -114,11 +116,45 @@ public abstract class TransportContractTests
 
         var lost = Assert.IsType<ConnectionLost>(await Next(events));
         Assert.NotEqual("", lost.Reason);
+        Assert.True(lost.Since <= lost.Time);
         Assert.True(Assert.IsType<ConnectionRestored>(await Next(events)).Time > lost.Time);
         await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
         await sender.SendAsync(Message(address, 1), None);
         Assert.IsType<MessageReceived>(await Next(events));
         await receiver.StopAsync();
+    }
+
+    /// <summary>The connection breaks while messages are read, acknowledged and waiting.</summary>
+    [Fact]
+    public async Task Breaks_under_load_do_not_end_the_receiver()
+    {
+        await using var environment = await StartAsync();
+        var address = environment.NewAddress();
+        await environment.CreateAsync(address);
+        await using var receiver = await OpenReceiver(environment, address);
+        var (received, restored) = (0, 0);
+        var reading = Task.Run(async () =>
+        {
+            await foreach (var item in receiver.ReadAsync(None))
+            {
+                _ = item is MessageReceived ? Interlocked.Increment(ref received) : item is ConnectionRestored ? Interlocked.Increment(ref restored) : 0;
+            }
+        });
+
+        for (var round = 1; round <= 3; round++)
+        {
+            var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
+            var before = Volatile.Read(ref received);
+            var sending = Enumerable.Range(0, 20_000).Select(i => sender.SendAsync(Message(address, i), None)).ToList();
+            await Until(() => Volatile.Read(ref received) > before + 1000);
+            await environment.BreakConnectionsAsync();
+            await Assert.ThrowsAnyAsync<Exception>(() => Task.WhenAll(sending.Append(sender.SendAsync(Message(address, 0), None))));
+            await sender.DisposeAsync();
+            await Until(() => Volatile.Read(ref restored) == round);
+        }
+
+        await receiver.StopAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        await reading.WaitAsync(TimeSpan.FromSeconds(20));
     }
 
     [Fact]
@@ -132,6 +168,7 @@ public abstract class TransportContractTests
         await Task.WhenAll(Enumerable.Range(0, 1500).Select(i => sender.SendAsync(Message(address, i), None)));
 
         await receiver.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(15));
+        await receiver.DisposeAsync();
     }
 
     [Fact]
@@ -144,13 +181,21 @@ public abstract class TransportContractTests
         await using var receiver = await OpenReceiver(environment, used);
         await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
 
-        Assert.Equal(SendStatus.NoReceiver, (await sender.SendAsync(Message(unused, 1), None)).Status);
+        var features = environment.Transport.Description.Features;
+        var confirms = features.Contains(TransportFeature.ConfirmsSending);
+        var accepted = confirms ? SendStatus.Accepted : SendStatus.NotConfirmed;
+
+        var nobody = features.Contains(TransportFeature.KnowsReceivers) ? SendStatus.NoReceiver : accepted;
+        Assert.Equal(nobody, (await sender.SendAsync(Message(unused, 1), None)).Status);
         var refused = await sender.SendAsync(Message(missing, 2), None);
-        Assert.Equal(SendStatus.Refused, refused.Status);
-        Assert.NotEqual("", refused.Reason);
+        if (confirms)
+        {
+            Assert.Equal(SendStatus.Refused, refused.Status);
+            Assert.NotEqual("", refused.Reason);
+        }
 
         // A refused message must not stop the next one.
-        Assert.Equal(SendStatus.Accepted, (await sender.SendAsync(Message(used, 3), None)).Status);
+        Assert.Equal(accepted, (await sender.SendAsync(Message(used, 3), None)).Status);
         Assert.Single(await StopAndRead(receiver));
     }
 
@@ -212,10 +257,19 @@ public abstract class TransportContractTests
     private static Task<IMessageReceiver> OpenReceiver(IEnvironment environment, params Address[] addresses) =>
         environment.Transport.OpenReceiverAsync(environment.Settings, addresses, Clock(), None);
 
-    private static async Task<ReceiverEvent> Next(IAsyncEnumerator<ReceiverEvent> events)
+    protected static async Task<ReceiverEvent> Next(IAsyncEnumerator<ReceiverEvent> events)
     {
         Assert.True(await events.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20)));
         return events.Current;
+    }
+
+    protected static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; !condition(); i++)
+        {
+            Assert.True(i < 2000, "It takes too long.");
+            await Task.Delay(10);
+        }
     }
 
     private static string Text(TransportMessage message) =>

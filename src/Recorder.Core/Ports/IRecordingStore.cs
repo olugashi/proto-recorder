@@ -65,6 +65,9 @@ public enum GapKind
 
     /// <summary>The messages came faster than they could be stored.</summary>
     Overload,
+
+    /// <summary>An address appeared, and the first messages came before it could be received.</summary>
+    AddressAppeared,
 }
 
 /// <param name="Ended">Time of the last change, if the recording was not completed.</param>

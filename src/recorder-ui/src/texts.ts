@@ -121,6 +121,11 @@ export const texts = {
   gapCount: (n: number) =>
     `${n} ${n === 1 ? 'gap' : 'gaps'}. This recording is not complete.`,
   latestGaps: 'Latest gaps',
+  gapReasons: {
+    Disconnected: 'connection lost',
+    Overload: 'too many messages',
+    AddressAppeared: 'an address appeared, and its first messages may be missing',
+  },
   gapDuration: (duration: string) => `duration ${duration}`,
   lost: (n: number) => `at least ${n} messages`,
   stored: 'The recording is stored.',

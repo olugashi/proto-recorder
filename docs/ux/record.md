@@ -26,7 +26,7 @@ interface RecorderStatus {
   connected: boolean; fileSize: number; messages: number; rejected: number; types: TypeCount[];
   gapCount: number; gaps: Gap[]; waitingFor: Address[]; problem: Issue | null }
 interface TypeCount { typeName: string | null /* not recognized */; messages: number; bytes: number; rejected: number; rate: number }
-interface Gap { time: string; from: string; kind: 'Disconnected' | 'Overload'; lost: number /* 0: not known */; reason: string }
+interface Gap { time: string; from: string; kind: 'Disconnected' | 'Overload' | 'AddressAppeared'; lost: number /* 0: not known */; reason: string }
 interface Recording { id: string; name: string; description: string; connection: string; transportKind: string; icdName: string; icdVersion: string;
   started: string; ended: string; messages: number; gaps: number; fileSize: number; completed: boolean; problem: Issue | null; damaged: boolean }
 ```
@@ -73,7 +73,7 @@ Left, 420 px: what to record. Right: the recording.
 
 - Not connected: warning "The connection is lost. The tool connects again by itself. Messages in the meantime are missing."
 - `waitingFor`: "Not found yet, the tool keeps trying: {address}".
-- Gaps: "{n} gaps. This recording is not complete." and the latest ones with time, duration, and "at least {lost} messages" if it is known.
+- Gaps: "{n} gaps. This recording is not complete." and the latest ones with time, reason, duration, and "at least {lost} messages" if it is known. The reasons are "connection lost", "too many messages" and "an address appeared, and its first messages may be missing".
 
 **After the end:** the same table without the rate, a message "The recording is stored." or the problem, and the buttons "Show recordings" and "New recording".
 

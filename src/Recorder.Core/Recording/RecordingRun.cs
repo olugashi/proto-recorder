@@ -128,6 +128,7 @@ internal sealed class RecordingRun
     private async Task ReceiveAsync(CancellationToken ct)
     {
         ConnectionLost? lost = null;
+        DateTimeOffset? appeared = null;
         await foreach (var received in _receiver.ReadAsync(ct))
         {
             switch (received)
@@ -140,7 +141,7 @@ internal sealed class RecordingRun
                     _counters.Connected(false);
                     break;
                 case ConnectionRestored restored when lost is not null:
-                    await AddAsync(new RecordedGap(restored.Time, lost.Time, GapKind.Disconnected, 0, lost.Reason), ct);
+                    await AddAsync(new RecordedGap(restored.Time, lost.Since, GapKind.Disconnected, 0, lost.Reason), ct);
                     lost = null;
                     _counters.Connected(true);
                     break;
@@ -152,13 +153,21 @@ internal sealed class RecordingRun
                     break;
                 case AddressFound found:
                     _counters.Waiting(found.Address, false);
+
+                    // Many addresses can appear together, for the same reason.
+                    if (found.Time != appeared)
+                    {
+                        appeared = found.Time;
+                        await AddAsync(new RecordedGap(found.Time, found.Since, GapKind.AddressAppeared, 0, ""), ct);
+                    }
+
                     break;
             }
         }
 
         if (lost is not null)
         {
-            await AddAsync(new RecordedGap(_clock.Now, lost.Time, GapKind.Disconnected, 0, lost.Reason), ct);
+            await AddAsync(new RecordedGap(_clock.Now, lost.Since, GapKind.Disconnected, 0, lost.Reason), ct);
         }
     }
 

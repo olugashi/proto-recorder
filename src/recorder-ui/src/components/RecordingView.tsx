@@ -42,10 +42,11 @@ function Figure({ label, value }: { label: string; value: string }) {
   );
 }
 
-function gapText({ from, time, lost }: Gap): string {
+function gapText({ from, time, lost, kind }: Gap): string {
   const seconds = secondsBetween(from, time);
   return [
     formatTime(from),
+    texts.gapReasons[kind],
     seconds >= 1 ? texts.gapDuration(formatSeconds(seconds)) : '',
     lost > 0 ? texts.lost(lost) : '',
   ]

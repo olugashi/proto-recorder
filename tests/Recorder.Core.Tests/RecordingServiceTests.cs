@@ -125,6 +125,22 @@ public sealed class RecordingServiceTests : IAsyncLifetime
         Assert.Equal(3, _store.Entries.Count);
     }
 
+    /// <summary>The first messages may have come before the address could be received.</summary>
+    [Fact]
+    public async Task Addresses_that_appear_later_are_shown_and_become_one_gap()
+    {
+        await Start(new RecordingPlan([], [TestIcd.Topic("late")]));
+        await WaitFor(() => _service.Status.WaitingFor.Count == 1);
+        _transport.Create(TestIcd.Topic("late"));
+        await Send("late", "x");
+
+        var status = await _service.StopAsync();
+
+        Assert.Empty(status.WaitingFor);
+        Assert.Equal(GapKind.AddressAppeared, Assert.IsType<RecordedGap>(_store.Entries[0]).Kind);
+        Assert.Equal((1L, 1L), (status.GapCount, status.Messages));
+    }
+
     [Fact]
     public async Task A_recording_that_cannot_be_stored_ends_with_a_problem_and_frees_the_icd()
     {
@@ -218,13 +234,17 @@ public sealed class RecordingServiceTests : IAsyncLifetime
 
     private async Task<RecordingStatus> WaitForEnd()
     {
-        for (var i = 0; _service.Status.State != RecordingState.Stopped; i++)
+        await WaitFor(() => _service.Status.State == RecordingState.Stopped);
+        return _service.Status;
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        for (var i = 0; !condition(); i++)
         {
             Assert.True(i < 500);
             await Task.Delay(10);
         }
-
-        return _service.Status;
     }
 
     /// <summary>The body is JSON.</summary>

@@ -87,6 +87,8 @@ The codec is stricter than the generated classes in two places: it reports damag
 - Receives a copy through its own temporary queue. It creates no exchange, and it binds an exchange as soon as it exists.
 - Confirms a message to the broker when the recorder takes it. It is on the disk less than a second later. The temporary queue holds at most 256 MB to protect the broker. What does not fit goes to a second queue and is counted there.
 - The confirmations of sent messages are matched by our code. The client library would add a header to every message, and a replay must send exactly what was recorded.
+- Every second, it asks the broker whether the queue is empty and binds the exchanges again. So a silent connection is noticed within about 11 seconds, and the gap starts at the last answer that proved that nothing was waiting. An exchange that was deleted and created again within that second is not noticed.
+- An exchange that is missing is tried less often with time, at most every 6 seconds, because each attempt is an error in the log of the broker.
 - Messages that are sent directly to a queue, without an exchange, cannot be recorded.
 - Sending uses publisher confirms and the `mandatory` flag, so "no one receives this address" is known.
 - The property `user-id` is recorded but not sent, because the broker refuses a name that is not the user of the connection.
@@ -96,6 +98,9 @@ The codec is stricter than the generated classes in two places: it reports damag
 1. Create `MessageTransport.<Name>`, and implement `ITransport`.
 2. Derive a class from `TransportContractTests`, and make them pass.
 3. Register it with one line in `Composition.cs`.
+4. Its `Features` say what it supports, such as a confirmation.
+
+The addresses in an ICD from proto-icd have the parts `exchange` and `routing_key`, because proto-icd has no others yet. For a transport with other parts, the user enters the addresses once and saves them as a choice.
 
 `InMemoryTransport` in the tests has addresses with one part. It passes the same contract tests, and proves that the ports do not depend on RabbitMQ.
 

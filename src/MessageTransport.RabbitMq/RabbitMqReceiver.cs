@@ -7,7 +7,7 @@ namespace MessageTransport.RabbitMq;
 /// <summary>Receives until it is stopped, and connects again when the connection breaks.</summary>
 internal sealed class RabbitMqReceiver : IMessageReceiver
 {
-    private const int AcknowledgeAfter = 100;
+    private const int AcknowledgeAfter = RabbitMqSession.Prefetch / 5;
 
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
 
@@ -21,6 +21,7 @@ internal sealed class RabbitMqReceiver : IMessageReceiver
     private readonly Channel<Received> _events = Channel.CreateBounded<Received>(RabbitMqSession.Prefetch);
 
     private Task _running = Task.CompletedTask;
+    private int _disposed;
 
     private RabbitMqReceiver(ConnectionSettings settings, IReadOnlyList<Address> addresses, ArrivalClock clock) =>
         (_settings, _clock, _bindings) = (settings, clock, new RabbitMqBindings(addresses));
@@ -57,6 +58,11 @@ internal sealed class RabbitMqReceiver : IMessageReceiver
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         await _dispose.CancelAsync();
 
         // Nobody reads any more, so a write must not wait for a place.
@@ -87,7 +93,7 @@ internal sealed class RabbitMqReceiver : IMessageReceiver
                     }
                 }
 
-                await _events.Writer.WriteAsync(new Received(new ConnectionLost(_clock.Now, reason)), _dispose.Token);
+                await _events.Writer.WriteAsync(new Received(new ConnectionLost(_clock.Now, session.CompleteUntil, reason)), _dispose.Token);
                 session = await ReconnectAsync();
                 await _events.Writer.WriteAsync(new Received(new ConnectionRestored(_clock.Now)), _dispose.Token);
             }

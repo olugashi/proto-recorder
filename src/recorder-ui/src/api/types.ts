@@ -121,7 +121,7 @@ export interface TypeCount {
 export interface Gap {
   time: string;
   from: string;
-  kind: 'Disconnected' | 'Overload';
+  kind: 'Disconnected' | 'Overload' | 'AddressAppeared';
   /** Zero if not known. */
   lost: number;
   reason: string;

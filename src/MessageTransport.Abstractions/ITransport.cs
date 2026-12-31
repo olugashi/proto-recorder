@@ -63,8 +63,11 @@ public enum SendStatus
     /// <summary>The address is valid, but nobody receives it.</summary>
     NoReceiver,
 
-    /// <summary>The transport did not accept the message or its address.</summary>
+    /// <summary>The transport did not accept the message or its address. It did not arrive.</summary>
     Refused,
+
+    /// <summary>The message was sent, but it is not known whether it arrived.</summary>
+    NotConfirmed,
 }
 
 public abstract record ReceiverEvent(DateTimeOffset Time);
@@ -72,19 +75,24 @@ public abstract record ReceiverEvent(DateTimeOffset Time);
 public sealed record MessageReceived(DateTimeOffset Time, TransportMessage Message) : ReceiverEvent(Time);
 
 /// <summary>The connection broke. The receiver tries to connect again.</summary>
-public sealed record ConnectionLost(DateTimeOffset Time, string Reason) : ReceiverEvent(Time);
+/// <param name="Since">
+/// Messages that were sent after this time can be missing. It is earlier than the event, because a silent connection is
+/// noticed late, and because messages can have waited for the reader.
+/// </param>
+public sealed record ConnectionLost(DateTimeOffset Time, DateTimeOffset Since, string Reason) : ReceiverEvent(Time);
 
-/// <summary>The connection works again. Messages since <see cref="ConnectionLost"/> are missing.</summary>
+/// <summary>The connection works again. Messages from <see cref="ConnectionLost.Since"/> until now can be missing.</summary>
 public sealed record ConnectionRestored(DateTimeOffset Time) : ReceiverEvent(Time);
 
 /// <param name="Count">At least so many messages are missing. Zero if the number is not known.</param>
 public sealed record MessagesLost(DateTimeOffset Time, long Count, string Reason) : ReceiverEvent(Time);
 
-/// <summary>The address does not exist yet. The receiver uses it as soon as it exists.</summary>
+/// <summary>The address does not exist, or not any more. The receiver uses it as soon as it exists.</summary>
 public sealed record AddressMissing(DateTimeOffset Time, Address Address, string Reason) : ReceiverEvent(Time);
 
 /// <summary>An address that was missing is now received.</summary>
-public sealed record AddressFound(DateTimeOffset Time, Address Address) : ReceiverEvent(Time);
+/// <param name="Since">The address did not exist at this time. Messages that were sent to it between then and now can be missing.</param>
+public sealed record AddressFound(DateTimeOffset Time, DateTimeOffset Since, Address Address) : ReceiverEvent(Time);
 
 /// <summary>A connection does not work, for a reason that the user can solve.</summary>
 public sealed class TransportException(string message, Exception? inner = null) : Exception(message, inner);
@@ -92,8 +100,19 @@ public sealed class TransportException(string message, Exception? inner = null) 
 /// <summary>What the UI needs to show a transport without knowing it.</summary>
 /// <param name="Kind">Identifies the transport in stored connections. It never changes.</param>
 /// <param name="AddressParts">The parts in the order in which a person reads them.</param>
+/// <param name="Features">What it can do. What is not in the list is not supported.</param>
 public sealed record TransportDescription(
-    string Kind, string Name, IReadOnlyList<TransportSetting> Settings, IReadOnlyList<AddressPart> AddressParts);
+    string Kind, string Name, IReadOnlyList<TransportSetting> Settings, IReadOnlyList<AddressPart> AddressParts,
+    IReadOnlyList<TransportFeature> Features);
+
+public enum TransportFeature
+{
+    /// <summary>A sender knows whether a message was accepted. Without it, every result is <see cref="SendStatus.NotConfirmed"/>.</summary>
+    ConfirmsSending,
+
+    /// <summary>A sender knows whether somebody receives the address.</summary>
+    KnowsReceivers,
+}
 
 /// <param name="Default">Value in the form of a new connection.</param>
 public sealed record TransportSetting(string Name, string Label, SettingType Type, bool Required, string Default = "");

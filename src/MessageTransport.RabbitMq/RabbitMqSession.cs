@@ -13,7 +13,7 @@ namespace MessageTransport.RabbitMq;
 /// </summary>
 internal sealed class RabbitMqSession : IAsyncDisposable
 {
-    public const ushort Prefetch = 500;
+    public const ushort Prefetch = 250;
 
     private const long MaxQueueBytes = 256 * 1024 * 1024;
     private const int MaxQueueLength = 100_000;
@@ -25,7 +25,6 @@ internal sealed class RabbitMqSession : IAsyncDisposable
     private readonly RabbitMqBindings _bindings;
     private readonly ArrivalClock _clock;
     private readonly Func<Received, CancellationToken, ValueTask> _write;
-    private readonly HashSet<Address> _bound = [];
     private readonly TaskCompletionSource<string> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _cancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _disposed = new();
@@ -39,10 +38,15 @@ internal sealed class RabbitMqSession : IAsyncDisposable
     private IReadOnlyList<ReceiverEvent> _startEvents = [];
     private long _lost;
     private bool _halfFull;
+    private long _received;
+    private long _receivedBytes;
 
     private RabbitMqSession(
         IConnection connection, RabbitMqBindings bindings, ArrivalClock clock, Func<Received, CancellationToken, ValueTask> write) =>
         (_connection, _bindings, _clock, _write) = (connection, bindings, clock, write);
+
+    /// <summary>All messages that were sent before this time were delivered.</summary>
+    public DateTimeOffset CompleteUntil { get; private set; }
 
     public bool IsOpen => _connection.IsOpen && !_closed.Task.IsCompleted;
 
@@ -61,7 +65,8 @@ internal sealed class RabbitMqSession : IAsyncDisposable
         catch (Exception ex)
         {
             await session.DisposeAsync();
-            throw ex is OperationCanceledException ? ex : new TransportException(RabbitMqTransport.ReasonOf(ex), ex);
+            ct.ThrowIfCancellationRequested();
+            throw new TransportException(RabbitMqTransport.ReasonOf(ex), ex);
         }
     }
 
@@ -87,8 +92,12 @@ internal sealed class RabbitMqSession : IAsyncDisposable
                 {
                     await tick;
 
-                    // Not stopped in the middle, so that every address is either bound or not, and no event disappears.
-                    await CheckAsync(_disposed.Token);
+                    // Not stopped in the middle, so that no event disappears.
+                    foreach (var change in await CheckAsync())
+                    {
+                        await _write(new Received(change), _disposed.Token);
+                    }
+
                 }
             }
         }
@@ -114,7 +123,7 @@ internal sealed class RabbitMqSession : IAsyncDisposable
             uint rest = 0;
             try
             {
-                await RabbitMqBindings.UnbindAsync(_control, _queue, _bound, limit.Token);
+                await _bindings.UnbindAsync(_control, _queue, limit.Token);
                 while ((rest = (await _control.QueueDeclarePassiveAsync(_queue, limit.Token)).MessageCount) > 0)
                 {
                     await Task.Delay(50, limit.Token);
@@ -129,11 +138,14 @@ internal sealed class RabbitMqSession : IAsyncDisposable
                 Interlocked.Add(ref _lost, Math.Max(rest, 1));
             }
 
-            await ReportLossAsync("The recording ended before all messages could be read.", ct);
+            if (TakeLoss("The receiver stopped before all messages could be read.") is { } loss)
+            {
+                await _write(new Received(loss), ct);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await _write(new Received(new ConnectionLost(_clock.Now, RabbitMqTransport.ReasonOf(ex))), ct);
+            await _write(new Received(new ConnectionLost(_clock.Now, CompleteUntil, RabbitMqTransport.ReasonOf(ex))), ct);
         }
     }
 
@@ -144,9 +156,10 @@ internal sealed class RabbitMqSession : IAsyncDisposable
         {
             await _channel.BasicAckAsync(tag, multiple: true);
         }
-        catch (Exception ex) when (ex is AlreadyClosedException or OperationInterruptedException or ObjectDisposedException)
+        catch (Exception ex)
         {
-            // The queue disappeared with the connection, so the message does not come again.
+            // The queue disappears with the connection, so the message does not come again.
+            _closed.TrySetResult(RabbitMqTransport.ReasonOf(ex));
         }
     }
 
@@ -157,9 +170,9 @@ internal sealed class RabbitMqSession : IAsyncDisposable
         {
             await _connection.CloseAsync(TimeSpan.FromSeconds(3));
         }
-        catch (Exception ex) when (ex is AlreadyClosedException or OperationInterruptedException or IOException or OperationCanceledException)
+        catch (Exception)
         {
-            // It is already closed.
+            // It is already closed, or the broker does not answer.
         }
 
         await _connection.DisposeAsync();
@@ -194,6 +207,9 @@ internal sealed class RabbitMqSession : IAsyncDisposable
                 [RabbitMqAddressRules.RoutingKey] = e.RoutingKey,
             });
 
+            Interlocked.Increment(ref _received);
+            Interlocked.Add(ref _receivedBytes, e.Body.Length);
+
             // The body is valid only until this method returns.
             var message = new TransportMessage(address, e.BasicProperties.IsTypePresent() ? e.BasicProperties.Type : null,
                 AmqpProperties.ToJson(e.BasicProperties), e.Body.ToArray());
@@ -204,12 +220,13 @@ internal sealed class RabbitMqSession : IAsyncDisposable
             _cancelled.TrySetResult();
             return Task.CompletedTask;
         };
-        _startEvents = await _bindings.BindAsync(_connection, _queue, _bound, _clock, ct);
+        _startEvents = await _bindings.BindAsync(_connection, _queue, _clock, ct);
+        CompleteUntil = _clock.Now;
     }
 
     private async Task DeclareAsync(CancellationToken ct)
     {
-        var arguments = new Dictionary<string, object?> { ["x-queue-type"] = "classic", ["x-max-length"] = MaxQueueLength };
+        var arguments = new Dictionary<string, object?> { ["x-queue-type"] = "classic", ["x-max-length"] = MaxQueueLength, ["x-max-length-bytes"] = MaxQueueBytes };
         try
         {
             // Not disposed: its consumer counts as long as the connection exists.
@@ -240,32 +257,42 @@ internal sealed class RabbitMqSession : IAsyncDisposable
         }
     }
 
-    private async Task CheckAsync(CancellationToken ct)
+    /// <summary>
+    /// Asks the broker for the state of the queue. So a connection that is silent is noticed quickly, and it is known until
+    /// when the messages are complete.
+    /// </summary>
+    private async Task<IReadOnlyList<ReceiverEvent>> CheckAsync()
     {
-        foreach (var change in await _bindings.BindAsync(_connection, _queue, _bound, _clock, ct))
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
+        limit.CancelAfter(RabbitMqTransport.AnswerTime);
+        var events = new List<ReceiverEvent>(await _bindings.BindAsync(_connection, _queue, _clock, limit.Token));
+        var before = _clock.Now;
+        var waiting = (await _control.QueueDeclarePassiveAsync(_queue, limit.Token)).MessageCount;
+        if (waiting == 0)
         {
-            await _write(new Received(change), ct);
+            CompleteUntil = before;
         }
 
         if (_lossQueue is null)
         {
-            var halfFull = (await _control.QueueDeclarePassiveAsync(_queue, ct)).MessageCount > MaxQueueLength / 2;
+            var average = Interlocked.Read(ref _receivedBytes) / Math.Max(Interlocked.Read(ref _received), 1);
+            var halfFull = waiting > MaxQueueLength / 2 || waiting * average > MaxQueueBytes / 2;
             if (halfFull && !_halfFull)
             {
-                await _write(new Received(new MessagesLost(_clock.Now, 0, "The broker holds very many messages. Some may be lost.")), ct);
+                events.Add(new MessagesLost(_clock.Now, 0, "The broker holds very many messages. Some may be lost."));
             }
 
             _halfFull = halfFull;
         }
 
-        await ReportLossAsync("The messages came faster than they could be read.", ct);
+        if (TakeLoss("The messages came faster than they could be read.") is { } loss)
+        {
+            events.Add(loss);
+        }
+
+        return events;
     }
 
-    private async Task ReportLossAsync(string reason, CancellationToken ct)
-    {
-        if (Interlocked.Exchange(ref _lost, 0) is > 0 and var count)
-        {
-            await _write(new Received(new MessagesLost(_clock.Now, count, reason)), ct);
-        }
-    }
+    private MessagesLost? TakeLoss(string reason) =>
+        Interlocked.Exchange(ref _lost, 0) is > 0 and var count ? new MessagesLost(_clock.Now, count, reason) : null;
 }

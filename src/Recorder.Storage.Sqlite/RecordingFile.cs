@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using MessageTransport;
 using Microsoft.Data.Sqlite;
 using Recorder.Core;
 using Recorder.Core.Icd;
@@ -13,6 +14,9 @@ internal static class RecordingFile
     /// <summary>"PREC" in ASCII. It identifies the file.</summary>
     private const int ApplicationId = 0x50524543;
     private const int Version = 1;
+
+    /// <summary>The end of the year 9999.</summary>
+    private const long MaxTime = 253_402_300_799_999_999;
 
     /// <summary>
     /// Strict tables, so that the integrity check of SQLite also finds a value of the wrong type. Times are microseconds
@@ -113,6 +117,9 @@ internal static class RecordingFile
         if (!statements.SequenceEqual(Schema) || Scalar(connection, "PRAGMA quick_check") is not "ok"
             || Scalar(connection, "SELECT count(*) FROM pragma_foreign_key_check") is not 0L
             || Scalar(connection, "SELECT count(*) FROM recording") is not 1L
+            || Scalar(connection, "SELECT count(*) FROM message WHERE json_valid(properties) = 0 OR json_type(properties) <> 'object'") is not 0L
+            || Scalar(connection, $"SELECT count(*) FROM message WHERE time NOT BETWEEN 0 AND {MaxTime}") is not 0L
+            || Scalar(connection, $"SELECT count(*) FROM gap WHERE time NOT BETWEEN 0 AND {MaxTime} OR start NOT BETWEEN 0 AND {MaxTime}") is not 0L
             || Scalar(connection, "SELECT messages = (SELECT count(*) FROM message) AND gaps = (SELECT count(*) FROM gap) FROM recording") is not 1L)
         {
             return "import-damaged";
@@ -120,13 +127,32 @@ internal static class RecordingFile
 
         try
         {
-            return JsonSerializer.Deserialize<IcdCatalog>((string)Scalar(connection, "SELECT icd FROM recording")!, Json) is null
-                ? "import-damaged"
-                : null;
+            ReadInfo(connection, "", 0);
+            var icd = JsonSerializer.Deserialize<IcdCatalog>((string)Scalar(connection, "SELECT icd FROM recording")!, Json);
+            return icd is not null && IsComplete(icd) && Addresses(connection).All(IsComplete) ? null : "import-damaged";
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentOutOfRangeException)
         {
             return "import-damaged";
+        }
+    }
+
+    /// <summary>The JSON reader accepts null inside a list.</summary>
+    private static bool IsComplete(IcdCatalog icd) =>
+        icd.Messages.All(m => m is not null && icd.Types.ContainsKey(m.TypeName) && (m.Address is null || IsComplete(m.Address)))
+        && icd.Types.Values.All(t => t is not null && t.Fields.All(f => f is not null))
+        && icd.Enums.Values.All(e => e is not null && e.Values.All(v => v is not null));
+
+    private static bool IsComplete(Address? address) => address is not null && address.Parts.Values.All(p => p is not null);
+
+    private static IEnumerable<Address?> Addresses(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT parts FROM address";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            yield return JsonSerializer.Deserialize<Address>(reader.GetString(0), Json);
         }
     }
 

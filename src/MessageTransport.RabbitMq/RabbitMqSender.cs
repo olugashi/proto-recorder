@@ -33,15 +33,25 @@ internal sealed class RabbitMqSender : IMessageSender
         catch (Exception ex)
         {
             await sender.DisposeAsync();
-            throw ex is OperationCanceledException ? ex : new TransportException(RabbitMqTransport.ReasonOf(ex), ex);
+            ct.ThrowIfCancellationRequested();
+            throw new TransportException(RabbitMqTransport.ReasonOf(ex), ex);
         }
     }
 
     public async Task<SendResult> SendAsync(TransportMessage message, CancellationToken ct)
     {
+        Pending pending;
         try
         {
-            var pending = new Pending(message);
+            pending = new Pending(message);
+        }
+        catch (Exception ex)
+        {
+            return new SendResult(SendStatus.Refused, $"The properties are not valid: {ex.Message}");
+        }
+
+        try
+        {
             await _publishing.WaitAsync(ct);
             try
             {
@@ -52,6 +62,11 @@ internal sealed class RabbitMqSender : IMessageSender
 
                 await PublishAsync(pending, ct);
             }
+            catch (Exception ex) when (_connection.IsOpen && _channel is { IsOpen: true } && !ct.IsCancellationRequested && ex is not (OperationCanceledException or TimeoutException))
+            {
+                // Such as a text that is too long for the protocol. Nothing was sent.
+                return new SendResult(SendStatus.Refused, ex.Message);
+            }
             finally
             {
                 _publishing.Release();
@@ -59,7 +74,12 @@ internal sealed class RabbitMqSender : IMessageSender
 
             return await pending.Result.Task.WaitAsync(ct);
         }
-        catch (Exception ex) when (ex is not (OperationCanceledException or TransportException))
+        catch (OperationInterruptedException ex) when (_connection.IsOpen)
+        {
+            // An earlier message closed the channel at the same moment. The next message opens it again.
+            return new SendResult(SendStatus.NotConfirmed, RabbitMqTransport.ReasonOf(ex));
+        }
+        catch (Exception ex) when (ex is not TransportException && !ct.IsCancellationRequested)
         {
             throw new TransportException(RabbitMqTransport.ReasonOf(ex), ex);
         }
@@ -114,8 +134,20 @@ internal sealed class RabbitMqSender : IMessageSender
         }
 
         // Not cancelled in the middle: the number would then not be right for the next message.
-        await _channel.BasicPublishAsync(pending.Exchange, pending.RoutingKey, mandatory: true,
-            AmqpProperties.FromJson(pending.Message.Properties, pending.Message.TypeHint), pending.Message.Body, CancellationToken.None);
+        try
+        {
+            await _channel.BasicPublishAsync(
+                pending.Exchange, pending.RoutingKey, mandatory: true, pending.Properties, pending.Message.Body, CancellationToken.None);
+        }
+        catch
+        {
+            lock (_lock)
+            {
+                _pending.Remove(number);
+            }
+
+            throw;
+        }
     }
 
     private async Task OpenChannelAsync(CancellationToken ct)
@@ -147,17 +179,21 @@ internal sealed class RabbitMqSender : IMessageSender
     }
 
     /// <summary>
-    /// A returned message has no number. The broker returns in the order of sending, and before the confirmation.
+    /// A returned message has no number, so it is found by its content. The broker returns in the order of sending, and before
+    /// the confirmation.
     /// </summary>
     private void Return(BasicReturnEventArgs e)
     {
-        var returned = _pending.Values.FirstOrDefault(p =>
-            !p.Returned && p.Exchange == e.Exchange && p.RoutingKey == e.RoutingKey && p.Message.Body.Length == e.Body.Length);
-        if (returned is not null)
+        var candidates = _pending.Values.Where(p => !p.Returned && p.Exchange == e.Exchange && p.RoutingKey == e.RoutingKey
+            && p.Message.Body.Span.SequenceEqual(e.Body.Span)).ToList();
+        var properties = PropertiesOf(e.BasicProperties);
+        if ((candidates.Find(p => PropertiesOf(p.Properties) == properties) ?? candidates.FirstOrDefault()) is { } returned)
         {
             returned.Returned = true;
         }
     }
+
+    private static string PropertiesOf(IReadOnlyBasicProperties properties) => properties.Type + AmqpProperties.ToJson(properties).ToJsonString();
 
     private void Confirm(ulong number, bool multiple, string? problem)
     {
@@ -177,7 +213,8 @@ internal sealed class RabbitMqSender : IMessageSender
         {
             if (_connection.IsOpen)
             {
-                pending.Result.TrySetResult(new SendResult(SendStatus.Refused, e.ReplyText));
+                // One of them is the reason. The broker does not say what happened to the others.
+                pending.Result.TrySetResult(new SendResult(SendStatus.NotConfirmed, e.ReplyText));
             }
             else
             {
@@ -191,6 +228,8 @@ internal sealed class RabbitMqSender : IMessageSender
     private sealed class Pending(TransportMessage message)
     {
         public TransportMessage Message { get; } = message;
+
+        public BasicProperties Properties { get; } = AmqpProperties.FromJson(message.Properties, message.TypeHint);
 
         public string Exchange { get; } = message.Address.Parts.GetValueOrDefault(RabbitMqAddressRules.Exchange, "");
 

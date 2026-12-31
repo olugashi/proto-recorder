@@ -13,7 +13,8 @@ public sealed class InMemoryTransport : ITransport
     private int _generation;
 
     public TransportDescription Description { get; } = new("memory", "Memory",
-        [new("password", "Password", SettingType.Secret, false)], [new("topic", "Topic", true)]);
+        [new("password", "Password", SettingType.Secret, false)], [new("topic", "Topic", true)],
+        [TransportFeature.ConfirmsSending, TransportFeature.KnowsReceivers]);
 
     public IAddressRules AddressRules { get; } = new Rules();
 
@@ -115,13 +116,15 @@ public sealed class InMemoryTransport : ITransport
         {
             if (_addresses.Contains(address))
             {
-                _events.Writer.TryWrite(new AddressFound(_clock.Now, address));
+                var now = _clock.Now;
+                _events.Writer.TryWrite(new AddressFound(now, now, address));
             }
         }
 
         public void Break()
         {
-            _events.Writer.TryWrite(new ConnectionLost(_clock.Now, "The connection is broken."));
+            var now = _clock.Now;
+            _events.Writer.TryWrite(new ConnectionLost(now, now, "The connection is broken."));
             Thread.Sleep(1);
             _events.Writer.TryWrite(new ConnectionRestored(_clock.Now));
         }

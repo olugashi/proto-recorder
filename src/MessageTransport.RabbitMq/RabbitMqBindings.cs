@@ -4,64 +4,116 @@ using RabbitMQ.Client.Exceptions;
 namespace MessageTransport.RabbitMq;
 
 /// <summary>
-/// Connects a queue to the exchanges. An exchange that does not exist is tried again later: this program never creates one.
+/// Connects a queue to the exchanges, and does it again and again: an exchange can appear later, or be deleted and created
+/// again. This program never creates one.
 /// </summary>
 internal sealed class RabbitMqBindings(IReadOnlyList<Address> addresses)
 {
-    /// <summary>Stays when the connection changes, so that each change is reported only once.</summary>
-    private readonly HashSet<Address> _missing = [];
+    private readonly List<Source> _sources =
+        [.. addresses.GroupBy(a => a.Parts.GetValueOrDefault(RabbitMqAddressRules.Exchange, "")).Select(g => new Source(g.Key, [.. g]))];
 
-    /// <summary>Tries all addresses that are not in <paramref name="bound"/>, and adds those that work.</summary>
-    public async Task<IReadOnlyList<ReceiverEvent>> BindAsync(
-        IConnection connection, string queue, HashSet<Address> bound, ArrivalClock clock, CancellationToken ct)
+    private IConnection? _connection;
+
+    /// <summary>Binds all addresses that exist, and returns what changed.</summary>
+    public async Task<IReadOnlyList<ReceiverEvent>> BindAsync(IConnection connection, string queue, ArrivalClock clock, CancellationToken ct)
     {
-        var events = new List<ReceiverEvent>();
-        foreach (var address in addresses.Where(a => !bound.Contains(a)))
+        if (_connection != connection)
         {
-            try
-            {
-                // The broker closes the channel if the exchange does not exist, so each address has its own.
-                await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
-                foreach (var key in KeysOf(address))
-                {
-                    await channel.QueueBindAsync(queue, ExchangeOf(address), key, cancellationToken: ct);
-                }
+            _connection = connection;
+            _sources.ForEach(s => s.Restart());
+        }
 
-                bound.Add(address);
-                if (_missing.Remove(address))
-                {
-                    events.Add(new AddressFound(clock.Now, address));
-                }
-            }
-            catch (OperationInterruptedException ex) when (connection.IsOpen)
-            {
-                if (_missing.Add(address))
-                {
-                    events.Add(new AddressMissing(clock.Now, address, RabbitMqTransport.ReasonOf(ex)));
-                }
-            }
+        var events = new List<ReceiverEvent>();
+        foreach (var source in _sources)
+        {
+            events.AddRange(await source.BindAsync(connection, queue, clock, ct));
         }
 
         return events;
     }
 
-    public static async Task UnbindAsync(IChannel channel, string queue, IEnumerable<Address> bound, CancellationToken ct)
+    public async Task UnbindAsync(IChannel channel, string queue, CancellationToken ct)
     {
-        foreach (var address in bound)
+        foreach (var source in _sources.Where(s => !s.IsMissing))
         {
-            foreach (var key in KeysOf(address))
+            foreach (var key in source.Keys)
             {
-                await channel.QueueUnbindAsync(queue, ExchangeOf(address), key, cancellationToken: ct);
+                await channel.QueueUnbindAsync(queue, source.Exchange, key, cancellationToken: ct);
             }
         }
     }
 
-    private static string ExchangeOf(Address address) => address.Parts.GetValueOrDefault(RabbitMqAddressRules.Exchange, "");
+    /// <summary>One exchange with all its addresses.</summary>
+    private sealed class Source(string exchange, IReadOnlyList<Address> addresses)
+    {
+        private const int MaxPause = 5;
 
-    /// <summary>
-    /// Without a key, everything is received. The kind of the exchange is not known: # is for a topic exchange, and the empty
-    /// key for a direct one.
-    /// </summary>
-    private static string[] KeysOf(Address address) =>
-        address.Parts.GetValueOrDefault(RabbitMqAddressRules.RoutingKey, "") is var key && key != "" ? [key] : ["#", ""];
+        /// <summary>The time of the last attempt that failed, or null if the exchange exists.</summary>
+        private DateTimeOffset? _missing;
+        private IChannel? _channel;
+        private int _pause;
+        private int _skip;
+
+        public string Exchange => exchange;
+
+        public bool IsMissing => _missing is not null;
+
+        /// <summary>
+        /// Without a key, everything is received. The kind of the exchange is not known: # is for a topic exchange, and the
+        /// empty key for the others.
+        /// </summary>
+        public IReadOnlyList<string> Keys { get; } =
+        [
+            .. addresses.Select(a => a.Parts.GetValueOrDefault(RabbitMqAddressRules.RoutingKey, ""))
+                .SelectMany(key => key != "" ? [key] : new[] { "#", "" }).Distinct(),
+        ];
+
+        /// <summary>The connection is a new one. The exchange is tried immediately.</summary>
+        public void Restart() => (_channel, _pause, _skip) = (null, 0, 0);
+
+        public async Task<IEnumerable<ReceiverEvent>> BindAsync(IConnection connection, string queue, ArrivalClock clock, CancellationToken ct)
+        {
+            // Every failed attempt is an error in the log of the broker, so there are fewer with time.
+            if (_skip > 0)
+            {
+                _skip--;
+                return [];
+            }
+
+            try
+            {
+                _channel ??= await connection.CreateChannelAsync(cancellationToken: ct);
+                foreach (var key in Keys)
+                {
+                    await _channel.QueueBindAsync(queue, exchange, key, noWait: true, cancellationToken: ct);
+                }
+
+                // The answer shows that all of them worked.
+                await _channel.QueueDeclarePassiveAsync(queue, ct);
+            }
+            catch (Exception ex) when (ex is AlreadyClosedException or OperationInterruptedException && connection.IsOpen)
+            {
+                if (_channel is not null)
+                {
+                    await _channel.DisposeAsync();
+                    _channel = null;
+                }
+
+                var isNew = _missing is null;
+                _missing = clock.Now;
+                _skip = _pause = Math.Min(_pause + 1, MaxPause);
+                return isNew ? addresses.Select(a => new AddressMissing(_missing.Value, a, RabbitMqTransport.ReasonOf(ex))) : [];
+            }
+
+            _pause = 0;
+            if (_missing is not { } since)
+            {
+                return [];
+            }
+
+            _missing = null;
+            var now = clock.Now;
+            return addresses.Select(a => new AddressFound(now, since, a));
+        }
+    }
 }
