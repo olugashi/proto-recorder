@@ -123,12 +123,6 @@ public class MessageCodecTests
                 continue;
             }
 
-            if (decoded.Error is { } error && (IsReadLeniently(message) || IsNegativeLength(body, error)))
-            {
-                continue;
-            }
-
-            Assert.True(decoded.Error is null, $"{decoded.Error} for {Convert.ToHexString(body)}");
             string expected;
             try
             {
@@ -139,6 +133,13 @@ public class MessageCodecTests
                 // The formatter refuses some values, such as a date outside its range. They must still be shown.
                 continue;
             }
+
+            if (decoded.Error is { } error && (IsReadLeniently(message) || IsNegativeLength(body, error)))
+            {
+                continue;
+            }
+
+            Assert.True(decoded.Error is null, $"{decoded.Error} for {Convert.ToHexString(body)}");
 
             if (message.Any is { } any && !Samples.FromPackage.Types.ContainsKey(Any.GetTypeName(any.TypeUrl)))
             {
@@ -171,6 +172,38 @@ public class MessageCodecTests
         Assert.Equal(new DecodeError(DecodeErrorCode.InvalidText, 2), decoded.Error);
         Assert.Equal("A\uFFFD", (string)decoded.Content["a_string"]!);
         Assert.True((bool)decoded.Content["a_bool"]!);
+    }
+
+    /// <summary>Such a message is small, and must not stop a recording.</summary>
+    [Theory(Timeout = 10000)]
+    [InlineData(40, null)]
+    [InlineData(20000, DecodeErrorCode.TooDeep)]
+    public async Task Any_inside_any_is_limited(int levels, DecodeErrorCode? expected)
+    {
+        var any = Any.Pack(new Duration());
+        for (var i = 0; i < levels; i++)
+        {
+            any = Any.Pack(any);
+        }
+
+        var body = new AllTypes { Any = any }.ToByteArray();
+        var decoded = await Task.Run(() => Decode(AllTypesName, body));
+        Assert.Equal(expected, decoded.Error?.Code);
+        Assert.NotEmpty(decoded.Content.ToJsonString());
+    }
+
+    [Fact]
+    public void Damage_and_unknown_fields_inside_any_are_reported()
+    {
+        // Field 1 is 5, field 9 is not in the ICD, and field 2 is a text of which the end is missing.
+        var any = new Any { TypeUrl = "x/types.v1.AllTypes.Inner", Value = ByteString.CopyFrom(0x08, 0x05, 0x48, 0x07, 0x12, 0x04, 0x41) };
+        var body = new AllTypes { Any = any }.ToByteArray();
+
+        var decoded = Decode(AllTypesName, body);
+
+        Assert.Equal(new DecodeError(DecodeErrorCode.Truncated, body.Length - 1), decoded.Error);
+        Assert.Equal(("any", 9), decoded.Unknown.Select(u => (u.Path, u.Number)).Single());
+        Assert.Equal(5, (int)decoded.Content["any"]!["id"]!);
     }
 
     [Fact]

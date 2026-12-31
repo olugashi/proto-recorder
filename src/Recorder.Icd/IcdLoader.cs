@@ -27,29 +27,32 @@ public sealed class IcdLoader : IIcdLoader
         {
             return ex.Issue;
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return new Issue("icd-package-invalid", ("reason", ex.Message));
+        }
     }
 
     private static Outcome<IcdCatalog> LoadDefinitions(ReadOnlyMemory<byte> file, IcdIdentity? identity)
     {
-        IReadOnlyList<FileDescriptor> files;
         try
         {
             var set = FileDescriptorSet.Parser.ParseFrom(file.Span);
-            files = FileDescriptor.BuildFromByteStrings(InOrder(set.File).Select(f => f.ToByteString()));
+            var files = FileDescriptor.BuildFromByteStrings(InOrder(set.File).Select(f => f.ToByteString()));
+            if (files.Count == 0)
+            {
+                return new Issue("icd-file-invalid");
+            }
+
+            // The file is checked first, so that nobody types a name for a file that is not an ICD.
+            var result = CatalogBuilder.Build(identity?.Name.Trim() ?? "", identity?.Version.Trim() ?? "", files, new SourceComments());
+            return result.Value is { Name: "" } or { Version: "" } ? new Issue("icd-identity-required") : result;
         }
-        catch (Exception ex) when (ex is InvalidProtocolBufferException or DescriptorValidationException or ArgumentException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // Any part of a damaged file can be wrong, and Google.Protobuf then fails in many ways.
             return new Issue("icd-file-invalid");
         }
-
-        if (files.Count == 0)
-        {
-            return new Issue("icd-file-invalid");
-        }
-
-        // The file is checked first, so that nobody types a name for a file that is not an ICD.
-        var result = CatalogBuilder.Build(identity?.Name.Trim() ?? "", identity?.Version.Trim() ?? "", files, new SourceComments());
-        return result.Value is { Name: "" } or { Version: "" } ? new Issue("icd-identity-required") : result;
     }
 
     /// <summary>Puts each file after the files that it uses, as Google.Protobuf needs it.</summary>

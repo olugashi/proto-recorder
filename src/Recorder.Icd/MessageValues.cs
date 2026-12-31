@@ -9,14 +9,19 @@ namespace Recorder.Icd;
 /// The values of one message while it is read. A structure can occur more than once in the bytes, and its parts then
 /// belong together, so the values are collected first and converted later.
 /// </summary>
-internal sealed class MessageValues(IcdType type, string path)
+internal sealed class MessageValues(IcdType type, string path, int depth)
 {
     private readonly Dictionary<int, object> _values = [];
 
     public IcdType Type => type;
 
+    public string Path => path;
+
+    /// <summary>1 for the message itself, and one more for each structure around this one.</summary>
+    public int Depth => depth;
+
     /// <summary>
-    /// A simple value, a <see cref="MessageValues"/>, a list of them, or null if the field is not in the bytes.
+    /// A simple value, the <see cref="WireReader"/> of a field with bytes, a <see cref="MessageValues"/>, a list of them, or null if the field is not in the bytes.
     /// </summary>
     public object? this[int number] => _values.GetValueOrDefault(number);
 
@@ -24,7 +29,7 @@ internal sealed class MessageValues(IcdType type, string path)
 
     public IReadOnlyList<object> List(int number) => Get<List<object>>(number, []);
 
-    public void Read(WireReader reader, IcdCatalog icd, DecodeLog log, int depth)
+    public void Read(WireReader reader, IcdCatalog icd, DecodeLog log)
     {
         if (depth > MessageCodec.MaxDepth)
         {
@@ -53,7 +58,7 @@ internal sealed class MessageValues(IcdType type, string path)
 
             if (field.Kind == FieldKind.Message)
             {
-                Structure(field, icd).Read(reader.Part(), icd, log, depth + 1);
+                Structure(field, icd).Read(reader.Part(), icd, log);
             }
             else if (!field.Repeated)
             {
@@ -91,14 +96,14 @@ internal sealed class MessageValues(IcdType type, string path)
         if (field.Repeated)
         {
             var list = ListOf(field.Number);
-            var item = new MessageValues(icd.Types[field.TypeName!], $"{fieldPath}[{list.Count}]");
+            var item = new MessageValues(icd.Types[field.TypeName!], $"{fieldPath}[{list.Count}]", depth + 1);
             list.Add(item);
             return item;
         }
 
         if (_values.GetValueOrDefault(field.Number) is not MessageValues value)
         {
-            _values[field.Number] = value = new MessageValues(icd.Types[field.TypeName!], fieldPath);
+            _values[field.Number] = value = new MessageValues(icd.Types[field.TypeName!], fieldPath, depth + 1);
         }
 
         return value;
@@ -128,7 +133,7 @@ internal sealed class MessageValues(IcdType type, string path)
         FieldKind.SFixed64 => (long)reader.Fixed64(),
         FieldKind.Bool => reader.Varint() != 0,
         FieldKind.String => Text(reader.Part(), log),
-        FieldKind.Bytes => reader.Part().Rest().ToArray(),
+        FieldKind.Bytes => reader.Part(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

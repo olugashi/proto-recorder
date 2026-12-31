@@ -202,7 +202,7 @@ internal sealed partial class CatalogBuilder
     private static string? Text(JsonNode? node) => node?.ToString();
 
     private static double? Number(string? text) =>
-        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? number : null;
 
     /// <summary>Text after the label. proto-icd adds its lines after the comment of the author, so the last one counts.</summary>
     private static string? Line(string comment, string label) => comment.Split('\n')

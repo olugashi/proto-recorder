@@ -51,6 +51,7 @@ interface Issue { code: string; parameters: Record<string, string> }
 | `icd-protobuf-too-new` | The package needs Google.Protobuf {needed}, but this program contains {available}. Build the package with an older version. |
 | `icd-syntax-unsupported` | {file} does not use proto3. Only proto3 is supported. |
 | `icd-without-messages` | The ICD contains only structures. In proto-icd, mark at least one item as a message. |
+| `icd-not-stored` | The ICD cannot be saved, so the current one stays: {reason} |
 | `icd-in-use` | The ICD cannot be replaced during a recording or a replay. Stop it first. |
 
 ## Keyboard

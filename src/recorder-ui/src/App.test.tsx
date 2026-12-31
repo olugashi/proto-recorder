@@ -47,6 +47,15 @@ describe('states', () => {
     expect(await screen.findByText('Bakery 1.0.0')).toBeTruthy();
   });
 
+  it('leaves the first failure when the server answers again, also with a refusal', async () => {
+    const { user } = start(new TypeError('failed'), issue('icd-file-invalid'), none());
+    await screen.findByText(texts.unreachable);
+    await user.upload(fileInput(), definitions());
+    expect(await screen.findByText(texts.issues['icd-file-invalid'])).toBeTruthy();
+    expect(screen.getByText(texts.noIcdTitle)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: texts.tryAgain })).toBeNull();
+  });
+
   it('keeps the ICD if a file is refused, until the error is closed', async () => {
     const { user } = start(json(sample), issue('icd-file-invalid'));
     await screen.findByText('Bakery 1.0.0');

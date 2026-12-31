@@ -95,7 +95,9 @@ internal sealed class IcdPackage : IDisposable
             ?? throw new IcdFileException(new Issue("icd-package-invalid", ("reason", "It contains no .nuspec file.")));
         var metadata = Xml(Unpack(entry, ref unpacked)).Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "metadata");
         string Value(string name) => metadata?.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim() ?? "";
-        return (Value("id"), Value("version"));
+        return Value("id") != "" && Value("version") != ""
+            ? (Value("id"), Value("version"))
+            : throw new IcdFileException(new Issue("icd-package-invalid", ("reason", "It has no name or no version.")));
     }
 
     /// <summary>Returns the files for the newest framework. The layout is lib/framework/file.</summary>

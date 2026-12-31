@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using Google.Protobuf;
 using Recorder.Core.Icd;
 using Recorder.Core.Ports;
 
@@ -84,28 +85,58 @@ public class IcdLoaderTests
     public void Damaged_definitions_never_throw()
     {
         var random = new Random(1);
-        for (var i = 0; i < 300; i++)
+        for (var i = 0; i < 4000; i++)
         {
             var file = Samples.Definitions.ToArray();
-            file[random.Next(file.Length)] = (byte)random.Next(256);
+            // The part after the standard file describes the messages.
+            file[random.Next(i % 2 == 0 ? 0 : file.Length - 3000, file.Length)] = (byte)random.Next(256);
             var result = _loader.Load(file.AsMemory(0, i % 3 == 0 ? random.Next(file.Length) : file.Length), new IcdIdentity("a", "1"));
             Assert.True(result.Value is not null || result.Issue is not null);
         }
     }
 
     [Fact]
+    public void A_range_without_an_end_can_be_stored()
+    {
+        var set = Google.Protobuf.Reflection.FileDescriptorSet.Parser.ParseFrom(Samples.Definitions);
+        var field = set.File.Single(f => f.Name == "oven/v1/oven.proto").MessageType[0].Field.Single(f => f.Name == "temperature");
+        var options = field.Options.ToByteArray();
+        var max = options.AsSpan().LastIndexOf(BitConverter.GetBytes(350d));
+        BitConverter.GetBytes(double.PositiveInfinity).CopyTo(options, max);
+        field.Options = Google.Protobuf.Reflection.FieldOptions.Parser.ParseFrom(options);
+
+        var icd = _loader.Load(set.ToByteArray(), new IcdIdentity("a", "1")).Value!;
+
+        Assert.Null(icd.Types["oven.v1.OvenReading"].Fields.Single(f => f.Name == "temperature").Max);
+        Assert.NotEmpty(JsonSerializer.Serialize(icd));
+    }
+
+    [Theory]
+    [InlineData("<id></id><version>1</version>")]
+    [InlineData("<id>A</id>")]
+    public void A_package_without_a_name_or_version_is_refused(string metadata)
+    {
+        Assert.Equal("It has no name or no version.", _loader.Load(EmptyPackage(metadata)).Issue!.Parameters["reason"]);
+    }
+
+    [Fact]
     public void A_package_without_a_library_is_refused()
+    {
+        var issue = _loader.Load(EmptyPackage("<id>A</id><version>1</version>")).Issue!;
+        Assert.Equal("icd-package-invalid", issue.Code);
+        Assert.Contains("no library", issue.Parameters["reason"]);
+    }
+
+    private static byte[] EmptyPackage(string metadata)
     {
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
         {
             using var writer = new StreamWriter(archive.CreateEntry("a.nuspec").Open());
-            writer.Write("<package><metadata><id>A</id><version>1</version></metadata></package>");
+            writer.Write($"<package><metadata>{metadata}</metadata></package>");
         }
 
-        var issue = _loader.Load(stream.ToArray()).Issue!;
-        Assert.Equal("icd-package-invalid", issue.Code);
-        Assert.Contains("no library", issue.Parameters["reason"]);
+        return stream.ToArray();
     }
 
     private IcdCatalog Load(bool package) => package

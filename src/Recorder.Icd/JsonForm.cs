@@ -8,7 +8,7 @@ namespace Recorder.Icd;
 /// Converts values to the Protocol Buffers JSON form, as proto-monitor shows it: with the field names of the ICD, and
 /// with the fields that have their default value. The standard Google types have a short form, such as a date.
 /// </summary>
-internal sealed class JsonForm(IcdCatalog icd)
+internal sealed class JsonForm(IcdCatalog icd, DecodeLog log)
 {
     private const string Google = "google.protobuf.";
 
@@ -49,7 +49,7 @@ internal sealed class JsonForm(IcdCatalog icd)
             var value = entry.Type.Fields.First(f => f.Number == 2);
             // The last entry with the same key counts.
             result[Value(key, entry[1])!.ToString()] = entry[2] is null && value.Kind == FieldKind.Message
-                ? Structure(new MessageValues(icd.Types[value.TypeName!], ""))
+                ? Structure(new MessageValues(icd.Types[value.TypeName!], "", entry.Depth + 1))
                 : Value(value, entry[2]);
         }
 
@@ -62,7 +62,7 @@ internal sealed class JsonForm(IcdCatalog icd)
         FieldKind.Message => Structure((MessageValues)value!),
         FieldKind.Enum => Enum(field.TypeName!, value is int number ? number : 0),
         FieldKind.String => (string?)value ?? "",
-        FieldKind.Bytes => Convert.ToBase64String((byte[]?)value ?? []),
+        FieldKind.Bytes => value is WireReader bytes ? Convert.ToBase64String(bytes.Rest().Span) : "",
         FieldKind.Bool => value is true,
         FieldKind.Double => value is double number ? Number(number) : 0,
         FieldKind.Float => value is not float number ? 0 : float.IsFinite(number) ? number : Number(number),
@@ -120,28 +120,35 @@ internal sealed class JsonForm(IcdCatalog icd)
     private JsonObject Any(MessageValues message)
     {
         var url = message.Get(1, "");
-        var body = message.Get<byte[]>(2, []);
-        if (icd.Types.TryGetValue(url[(url.LastIndexOf('/') + 1)..], out var type))
+        var result = new JsonObject { ["@type"] = url };
+        if (!icd.Types.TryGetValue(url[(url.LastIndexOf('/') + 1)..], out var type))
         {
-            try
-            {
-                var content = new MessageValues(type, "");
-                content.Read(new WireReader(body, 0, body.Length), icd, new DecodeLog(), 1);
-                if (Structure(content) is JsonObject fields && !type.FullName.StartsWith(Google, StringComparison.Ordinal))
-                {
-                    fields.Insert(0, "@type", url);
-                    return fields;
-                }
-
-                return new JsonObject { ["@type"] = url, ["value"] = Structure(content) };
-            }
-            catch (WireException)
-            {
-                // The bytes below show the damaged content.
-            }
+            result["value"] = message[2] is WireReader bytes ? Convert.ToBase64String(bytes.Rest().Span) : "";
+            return result;
         }
 
-        return new JsonObject { ["@type"] = url, ["value"] = Convert.ToBase64String(body) };
+        var content = new MessageValues(type, message.Path, message.Depth + 1);
+        try
+        {
+            if (message[2] is WireReader body)
+            {
+                content.Read(body, icd, log);
+            }
+        }
+        catch (WireException ex)
+        {
+            log.Error ??= ex.Error;
+        }
+
+        var json = Structure(content);
+        if (json is not JsonObject fields || type.FullName.StartsWith(Google, StringComparison.Ordinal))
+        {
+            result["value"] = json;
+            return result;
+        }
+
+        fields.Insert(0, "@type", url);
+        return fields;
     }
 
     /// <summary>Returns null if the value is outside the range of the standard type.</summary>

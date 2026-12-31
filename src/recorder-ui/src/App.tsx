@@ -69,7 +69,14 @@ export function App() {
       if ('icd' in result) {
         setIcd(result.icd);
         setKnown(true);
-      } else if (result.issue.code === 'icd-identity-required') {
+        return;
+      }
+      // The first question to the server can have failed. Now it answers, so ask again what is loaded.
+      if (!known) {
+        setIcd(await getIcd());
+        setKnown(true);
+      }
+      if (result.issue.code === 'icd-identity-required') {
         setQuestion({ kind: 'identity', file });
       } else {
         setFailure({ text: issueText(result.issue) });

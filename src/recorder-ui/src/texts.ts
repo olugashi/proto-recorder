@@ -58,6 +58,7 @@ export const texts = {
     'icd-syntax-unsupported': '{file} does not use proto3. Only proto3 is supported.',
     'icd-without-messages':
       'The ICD contains only structures. In proto-icd, mark at least one item as a message.',
+    'icd-not-stored': 'The ICD cannot be saved, so the current one stays: {reason}',
     'icd-in-use': 'The ICD cannot be replaced during a recording or a replay. Stop it first.',
   } as Record<string, string>,
   unknownIssue: (code: string) => `The file could not be loaded (${code}).`,

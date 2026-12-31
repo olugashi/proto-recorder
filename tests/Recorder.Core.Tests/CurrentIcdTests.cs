@@ -35,6 +35,16 @@ public class CurrentIcdTests
     }
 
     [Fact]
+    public void The_current_icd_stays_if_the_new_one_cannot_be_stored()
+    {
+        _store.Failure = new IOException("disk full");
+        var icd = new CurrentIcd(_loader, _store);
+        var issue = icd.Replace(default, null).Issue!;
+        Assert.Equal(("icd-not-stored", "disk full"), (issue.Code, issue.Parameters["reason"]));
+        Assert.Same(First, icd.Catalog);
+    }
+
+    [Fact]
     public void The_icd_cannot_be_replaced_while_it_is_held()
     {
         var icd = new CurrentIcd(_loader, _store);
@@ -55,7 +65,9 @@ public class CurrentIcdTests
 
         public IcdCatalog? Read() => Stored;
 
-        public void Write(IcdCatalog icd) => Stored = icd;
+        public Exception? Failure { get; set; }
+
+        public void Write(IcdCatalog icd) => Stored = Failure is null ? icd : throw Failure;
     }
 
     private sealed class Loader : IIcdLoader

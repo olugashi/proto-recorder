@@ -14,11 +14,11 @@ public sealed class MessageCodec : IMessageCodec
 
     public DecodedMessage Decode(IcdCatalog icd, string typeName, ReadOnlyMemory<byte> body)
     {
-        var values = new MessageValues(icd.Types[typeName], "");
+        var values = new MessageValues(icd.Types[typeName], "", 1);
         var log = new DecodeLog();
         try
         {
-            values.Read(new WireReader(body, 0, body.Length), icd, log, 1);
+            values.Read(new WireReader(body, 0, body.Length), icd, log);
         }
         catch (WireException ex)
         {
@@ -26,6 +26,8 @@ public sealed class MessageCodec : IMessageCodec
             log.Error = ex.Error;
         }
 
-        return new DecodedMessage(new JsonForm(icd).Fields(values), log.Unknown, log.Error);
+        // Creating the content also reads the messages inside google.protobuf.Any, so it comes before the log is used.
+        var content = new JsonForm(icd, log).Fields(values);
+        return new DecodedMessage(content, log.Unknown, log.Error);
     }
 }

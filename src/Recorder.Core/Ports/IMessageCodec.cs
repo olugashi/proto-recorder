@@ -16,7 +16,7 @@ public interface IMessageCodec
 
 /// <param name="Content">
 /// The Protocol Buffers JSON form with the field names of the ICD. Fields with a default value are included.
-/// Filters use the same form.
+/// Filters use the same form. Structures can be 100 levels deep, so a JSON serializer needs a higher limit than usual.
 /// </param>
 /// <param name="Unknown">Fields that are not in the ICD, from all levels.</param>
 public sealed record DecodedMessage(JsonObject Content, IReadOnlyList<UnknownField> Unknown, DecodeError? Error);

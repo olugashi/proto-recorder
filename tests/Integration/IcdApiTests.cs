@@ -40,6 +40,19 @@ public class IcdApiTests
     }
 
     [Theory]
+    [InlineData("{}")]
+    [InlineData("not JSON")]
+    [InlineData("""{"Name":"a","Version":"1","Messages":null,"Types":{},"Enums":{}}""")]
+    public async Task A_damaged_stored_icd_does_not_stop_the_program(string content)
+    {
+        await using var host = await RunningHost.Start();
+        await File.WriteAllTextAsync(Path.Combine(host.Folder, "icd.json"), content);
+        await host.Restart();
+        Assert.Equal(HttpStatusCode.NoContent, (await host.Client.GetAsync("/api/icd")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Put(host, FileOf("Package"))).StatusCode);
+    }
+
+    [Theory]
     [InlineData("Origin", "https://example.com")]
     [InlineData("Host", "example.com")]
     [InlineData("Sec-Fetch-Site", "cross-site")]

@@ -34,7 +34,15 @@ public sealed class CurrentIcd(IIcdLoader loader, ICatalogStore store)
             var loaded = loader.Load(file, identity);
             if (loaded.Value is { } catalog)
             {
-                store.Write(catalog);
+                try
+                {
+                    store.Write(catalog);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return new Issue("icd-not-stored", ("reason", ex.Message));
+                }
+
                 _catalog = catalog;
             }
 
