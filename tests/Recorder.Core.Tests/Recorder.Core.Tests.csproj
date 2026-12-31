@@ -7,6 +7,6 @@
     <ProjectReference Include="../../src/Recorder.Core/Recorder.Core.csproj" />
     <ProjectReference Include="../../src/MessageTransport.RabbitMq/MessageTransport.RabbitMq.csproj" />
     <Compile Include="../MessageTransport.Tests/InMemoryTransport.cs" />
-    <None Include="data/*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Expected/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

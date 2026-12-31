@@ -7,7 +7,7 @@ namespace Recorder.Core.Tests;
 public class ContentFilterTests
 {
     private static readonly JsonNode Expected =
-        JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", "filters-of-proto-monitor.json")))!;
+        JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Expected", "filters-of-proto-monitor.json")))!;
 
     /// <summary>The file was written by the code of proto-monitor: each kind of value, compared in every way.</summary>
     [Fact]
