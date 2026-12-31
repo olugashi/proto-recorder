@@ -96,7 +96,11 @@ export function App() {
             status={recorder.status}
             unanswered={recorder.unanswered}
             onStatus={recorder.update}
-            onShowRecordings={() => setScreen('recordings')}
+            onOpen={openRecording}
+            onConnections={() => setConnectionsOpen(true)}
+            known={known}
+            busy={busy}
+            onLoad={openDialog}
           />
         ) : recordingId !== null ? (
           <InvestigateScreen

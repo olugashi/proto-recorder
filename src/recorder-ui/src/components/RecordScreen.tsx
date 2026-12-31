@@ -2,8 +2,9 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import { useEffect } from 'react';
 import type { Icd, RecorderStatus } from '../api/types';
-import { fromPlan, startBlocker } from '../model/choice';
+import { startBlocker } from '../model/choice';
 import { ChoicePanel } from './ChoicePanel';
+import { NoIcd } from './NoIcd';
 import { RecordingView } from './RecordingView';
 import { StartForm } from './StartForm';
 import type { Connections } from './useConnections';
@@ -11,15 +12,21 @@ import type { RecordSession } from './useRecordSession';
 
 interface Props {
   icd: Icd | null;
+  known: boolean;
+  busy: boolean;
   connections: Connections;
   session: RecordSession;
   status: RecorderStatus | null;
   unanswered: boolean;
   onStatus: (status: RecorderStatus) => void;
-  onShowRecordings: () => void;
+  onOpen: (recordingId: string) => void;
+  onConnections: () => void;
+  onLoad: () => void;
 }
 
-export function RecordScreen({ icd, connections, session, status, unanswered, onStatus, onShowRecordings }: Props) {
+/** One column: first what to record with the start below it, then the recording in its place. */
+export function RecordScreen(props: Props) {
+  const { icd, connections, session, status } = props;
   const { reload } = connections;
   useEffect(() => {
     void reload();
@@ -33,15 +40,13 @@ export function RecordScreen({ icd, connections, session, status, unanswered, on
   const running = status !== null && status.state !== 'Stopped';
   const shown = status !== null && status.id !== null && (running || status.id !== session.dismissed);
 
-  // The page may have been loaded again during the recording, so what is recorded comes from the server.
-  const recording = running && status.plan ? { ...session, choice: fromPlan(status.plan, icd) } : session;
+  if (!shown && !icd) return props.known ? <NoIcd busy={props.busy} onLoad={props.onLoad} /> : null;
 
   return (
-    <>
-      <ChoicePanel icd={icd} parts={parts} session={recording} locked={running} />
-      <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 3 }}>
+    <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', display: 'flex' }}>
+      <Box sx={{ width: '100%', maxWidth: 960, mx: 'auto', px: 2, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         {connections.error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
+          <Alert severity="error" sx={{ mt: 2 }}>
             {connections.error}
           </Alert>
         )}
@@ -51,22 +56,28 @@ export function RecordScreen({ icd, connections, session, status, unanswered, on
             icd={icd}
             parts={parts}
             status={status}
-            unanswered={unanswered}
-            onStopped={onStatus}
-            onShowRecordings={onShowRecordings}
+            unanswered={props.unanswered}
+            onStopped={props.onStatus}
+            onOpen={props.onOpen}
             onNew={() => session.setDismissed(status.id)}
           />
         ) : (
-          <StartForm
-            icd={icd}
-            connections={connections.connections}
-            connection={connection}
-            blocker={startBlocker(icd, !!connection, session.choice, parts, new Set(session.wrongFilters.keys()))}
-            session={session}
-            onStarted={onStatus}
-          />
+          icd && (
+            <>
+              <ChoicePanel icd={icd} parts={parts} session={session} />
+              <StartForm
+                icd={icd}
+                connections={connections}
+                connection={connection}
+                blocker={startBlocker(icd, !!connection, session.choice, parts, new Set(session.wrongFilters.keys()))}
+                session={session}
+                onStarted={props.onStatus}
+                onConnections={props.onConnections}
+              />
+            </>
+          )
         )}
       </Box>
-    </>
+    </Box>
   );
 }

@@ -12,6 +12,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { stopRecording } from '../api/recorder';
 import type { AddressPart, Gap, Icd, RecorderStatus } from '../api/types';
+import { describeCondition, splitConditions } from '../model/condition';
 import { formatAddress, formatCount, formatDuration, formatRate, formatSize, formatTime } from '../model/format';
 import { failureText, issueText } from '../model/issues';
 import { tableRows } from '../model/table';
@@ -26,7 +27,7 @@ interface Props {
   status: RecorderStatus;
   unanswered: boolean;
   onStopped: (status: RecorderStatus) => void;
-  onShowRecordings: () => void;
+  onOpen: (id: string) => void;
   onNew: () => void;
 }
 
@@ -63,6 +64,9 @@ export function RecordingView(props: Props) {
   const running = status.state !== 'Stopped';
   const filtered = status.rejected > 0 || (status.plan?.messages.some((m) => m.filter !== null) ?? false);
   const rows = tableRows(icd, status.types, status.plan?.messages.map((m) => m.typeName) ?? []);
+  const conditionsOf = (typeName: string | null) =>
+    splitConditions(status.plan?.messages.find((m) => m.typeName === typeName)?.filter ?? '');
+  const others = status.plan?.otherAddresses ?? [];
 
   const stop = async () => {
     setBusy(true);
@@ -77,7 +81,7 @@ export function RecordingView(props: Props) {
   };
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, py: 3 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
         <Typography variant="h6" component="h2" sx={{ flex: 1, overflowWrap: 'anywhere' }}>
           {status.name}
@@ -143,6 +147,11 @@ export function RecordingView(props: Props) {
               <TableRow key={row.typeName ?? ''}>
                 <TableCell component="th" scope="row">
                   {row.name}
+                  {conditionsOf(row.typeName).length > 0 && (
+                    <Typography variant="caption" color="text.secondary" component="div" sx={{ overflowWrap: 'anywhere' }}>
+                      {texts.recordedWhen(conditionsOf(row.typeName).map(describeCondition).join(', '))}
+                    </Typography>
+                  )}
                 </TableCell>
                 <TableCell align="right">{formatCount(row.messages)}</TableCell>
                 {running && <TableCell align="right">{formatRate(row.rate)}</TableCell>}
@@ -153,11 +162,16 @@ export function RecordingView(props: Props) {
           </TableBody>
         </Table>
       </TableContainer>
+      {others.length > 0 && (
+        <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+          {texts.alsoRecorded(others.map((address) => formatAddress(address, parts)).join(' · '))}
+        </Typography>
+      )}
 
       {!running && (
         <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button variant="contained" onClick={props.onShowRecordings}>
-            {texts.showRecordings}
+          <Button variant="contained" onClick={() => status.id && props.onOpen(status.id)}>
+            {texts.openRecording}
           </Button>
           <Button variant="outlined" onClick={props.onNew}>
             {texts.newRecording}

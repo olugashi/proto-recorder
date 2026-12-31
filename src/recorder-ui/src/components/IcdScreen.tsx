@@ -1,11 +1,10 @@
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { Icd } from '../api/types';
 import { texts } from '../texts';
-import { Centered } from './Centered';
 import { MessageDetails } from './MessageDetails';
 import { MessageList } from './MessageList';
+import { NoIcd } from './NoIcd';
 import type { ListView } from './useListView';
 
 interface Props {
@@ -21,19 +20,7 @@ interface Props {
 export function IcdScreen({ icd, known, busy, view, selected, onSelect, onLoad }: Props) {
   if (!icd) {
     if (!known) return null;
-    return (
-      <Centered>
-        <Typography variant="h6" component="h2" gutterBottom>
-          {texts.noIcdTitle}
-        </Typography>
-        <Typography color="text.secondary" sx={{ mb: 2 }}>
-          {texts.noIcdHelp}
-        </Typography>
-        <Button variant="contained" disabled={busy} onClick={onLoad}>
-          {texts.load}
-        </Button>
-      </Centered>
-    );
+    return <NoIcd busy={busy} onLoad={onLoad} />;
   }
 
   const message = icd.messages.find((m) => m.typeName === selected);

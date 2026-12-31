@@ -58,24 +58,27 @@ interface Recording { id: string; name: string; description: string; connection:
 
 ## Record
 
-Left, 420 px: what to record. Right: the recording.
+One column, at most 960 px wide. The main task is: choose messages, press "Start recording".
 
-**Left**
+**Without an ICD:** the same empty state as the ICD screen, with the button "Load ICD…".
 
-- **Choice** menu: "Save choice…" (asks for a name), the saved choices, and a delete button for each.
-- The search of the ICD screen, and the messages in groups by module, each with a checkbox. The checkbox of a module chooses all its messages that are visible in the search, and is half checked when only some are chosen. "{n} of {m} messages chosen" and the button "Clear" are always visible.
-- A row shows the name and `sender → receiver`. A chosen message without an address has the mark "Needs an address" and the button "Enter address…", with an input for each address part of the transport. A chosen message has a filter button. It opens an input below the row, with the placeholder `temperature > 200 && mode == "BAKE"`. The filter is checked 400 ms after typing. An error is shown below the input, with the text up to the position, and the wrong part underlined.
-- **Other traffic**, at the end: "Records messages that are not in the ICD." A list of addresses with "Add address…" and a delete button.
+**Before the start**
 
-**Right, before the start:** the connection (select), the name (optional, with the text "If empty, the time is used"), and the button "Start recording". If something is missing, the button is disabled, and the reason is next to it: "Load an ICD first.", "Create a connection first.", "Choose at least one message.", "{message} needs an address.", "The filter of {message} is not valid."
+- Title "Choose the messages to record", the button "Choose all" or "Choose none" (for the messages that the search shows), and the menu "Saved choices": "Save choice…" (asks for a name), the saved choices, and a delete button for each.
+- The search of the ICD screen, and the messages in groups by module, each with a checkbox. The checkbox of a module chooses all its messages that are visible in the search, and is half checked when only some are chosen. A row shows the name and `sender → receiver`.
+- A chosen message has the button "Only when…" at the end of its row. It opens the form field, operator and value of the filter bar. Each condition is a chip that can be changed and removed, then the button is "And…". "Write a filter as text" in the form is for everything else. The text is checked 400 ms after typing. An error is shown below it, with the text up to the position, and the wrong part underlined. The chips of a wrong filter are red.
+- Only a chosen message without an address in the ICD has a button for it: "Enter address…" with a warning sign, then the address.
+- Below the list, one button: "Record messages that are not in the ICD…". The addresses that were added are listed above it, each with a delete button.
+- At the bottom, always visible: "{n} of {m} messages chosen", "Name (optional)", and the button "Start recording". The connection is a select only if there are several. If there is one, its name is shown. If there is none, the button "Create a connection…" is in the place of the start.
+- If something is missing, the start is disabled, and the reason is next to it: "Choose at least one message.", "{message} needs an address.", "The filter of {message} is not valid."
 
-**Right, during a recording:** the choice on the left cannot be changed. Shown: the name, the duration, messages, size, rejected messages (only if a filter exists), and the button "Stop". Then a table with a row for each chosen message, also with 0 messages: name, messages, per second, size, rejected. Messages that were not recognized have a row of their own if there are any. The status is read every 500 ms.
+**During a recording,** the recording takes the place of the choice. Shown: the name, the button "Stop", the duration, messages, size, and rejected messages (only if a filter exists). Then a table with a row for each chosen message, also with 0 messages: name with its conditions, messages, per second, size, rejected. Messages that were not recognized have a row of their own if there are any. Below it "Also recorded: {addresses}" if there are any. The status is read every 500 ms.
 
 - Not connected: warning "The connection is lost. The tool connects again by itself. Messages in the meantime are missing."
 - `waitingFor`: "Not found yet, the tool keeps trying: {address}".
 - Gaps: "{n} gaps. This recording is not complete." and the latest ones with time, reason, duration, and "at least {lost} messages" if it is known. The reasons are "connection lost", "too many messages" and "an address appeared, and its first messages may be missing".
 
-**After the end:** the same table without the rate, a message "The recording is stored." or the problem, and the buttons "Show recordings" and "New recording".
+**After the end:** the same table without the rate, a message "The recording is stored." or the problem, and the buttons "Open the recording" and "New recording". A new recording starts with the same choice.
 
 ## Recordings
 

@@ -4,10 +4,12 @@ import { texts } from '../texts';
 import {
   comparison,
   describeCondition,
+  joinConditions,
   joinName,
   messageCondition,
   originOf,
   quote,
+  splitConditions,
   timeCondition,
   withCondition,
 } from './condition';
@@ -20,6 +22,19 @@ import { blockLength, blocksFor, maxScrollHeight, rowAtScroll, scrollAtRow, scro
 import { suggest, vocabulary } from './suggest';
 
 describe('conditions', () => {
+  it('splits a filter into conditions, and joins them without a change of the meaning', () => {
+    const filter = 'a > 1 && b == "x && y" && c.d[0] == true';
+    expect(splitConditions(filter)).toEqual(['a > 1', 'b == "x && y"', 'c.d[0] == true']);
+    expect(joinConditions(splitConditions(filter))).toBe(filter);
+    expect(splitConditions(' ')).toEqual([]);
+    expect(joinConditions([])).toBe('');
+    // What is not that simple stays one condition.
+    expect(splitConditions('a > 1 || b > 2')).toEqual(['a > 1 || b > 2']);
+    expect(joinConditions(['a > 1 || b > 2'])).toBe('a > 1 || b > 2');
+    expect(joinConditions(['a > 1 || b > 2', 'c == 3'])).toBe('(a > 1 || b > 2) && c == 3');
+    expect(splitConditions('a > ')).toEqual(['a >']);
+  });
+
   it('quotes a text with the quote that it does not contain', () => {
     expect(quote('a')).toBe('"a"');
     expect(quote('say "a"')).toBe(`'say "a"'`);

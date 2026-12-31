@@ -13,8 +13,9 @@ import type { ListView } from './useListView';
 export interface Choosing {
   state: (messages: IcdMessage[]) => boolean | 'mixed';
   toggle: (messages: IcdMessage[]) => void;
-  mark: (message: IcdMessage) => ReactNode;
-  below: (message: IcdMessage) => ReactNode;
+  mark?: (message: IcdMessage) => ReactNode;
+  /** Controls at the end of the row. */
+  beside: (message: IcdMessage) => ReactNode;
 }
 
 interface Props {
@@ -67,7 +68,7 @@ export function MessageList({ messages, view, selected, onSelect, choosing }: Pr
             onToggle={(row, open) => view.setOpen(row.id, open)}
             checked={choosing && ((row) => choosing.state(membersOf(row)))}
             onCheck={choosing && ((row) => choosing.toggle(membersOf(row)))}
-            below={choosing && ((row) => row.message && choosing.below(row.message))}
+            beside={choosing && ((row) => row.message && choosing.beside(row.message))}
           >
             {(row) =>
               row.message ? (
@@ -76,7 +77,7 @@ export function MessageList({ messages, view, selected, onSelect, choosing }: Pr
                   <Typography variant="caption" color="text.secondary" component="div">
                     {texts.route(row.message.sender, row.message.receiver)}
                   </Typography>
-                  {choosing?.mark(row.message)}
+                  {choosing?.mark?.(row.message)}
                 </>
               ) : (
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>

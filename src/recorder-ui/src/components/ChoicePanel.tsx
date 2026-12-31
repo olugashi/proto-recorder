@@ -4,133 +4,81 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { AddressPart, Icd, IcdMessage } from '../api/types';
-import {
-  chosenMessages,
-  fromPlan,
-  groupState,
-  needsAddress,
-  toggleMessages,
-  toPlan,
-} from '../model/choice';
+import { fromPlan, groupState, needsAddress, toggleMessages, toPlan } from '../model/choice';
 import { formatAddress } from '../model/format';
+import { searchMessages } from '../model/messages';
 import { texts } from '../texts';
 import { AddressDialog } from './AddressDialog';
-import { FilterInput } from './FilterInput';
+import { MessageFilter } from './MessageFilter';
 import { MessageList, type Choosing } from './MessageList';
 import { OtherTraffic } from './OtherTraffic';
 import { SavedChoices } from './SavedChoices';
 import type { RecordSession } from './useRecordSession';
 
 interface Props {
-  icd: Icd | null;
+  icd: Icd;
   parts: AddressPart[];
   session: RecordSession;
-  /** True during a recording. */
-  locked: boolean;
 }
 
-export function ChoicePanel({ icd, parts, session, locked }: Props) {
-  const { choice, setChoice, wrongFilters } = session;
+export function ChoicePanel({ icd, parts, session }: Props) {
+  const { choice, setChoice, wrongFilters, view } = session;
   const [addressFor, setAddressFor] = useState<IcdMessage | null>(null);
-  const [filterOpen, setFilterOpen] = useState<ReadonlySet<string>>(new Set<string>());
+  const shown = searchMessages(icd.messages, view.search);
+  const allChosen = groupState(shown, choice.chosen) === true;
 
-  const choosing: Choosing | undefined = icd
-    ? {
-        state: (messages) => groupState(messages, choice.chosen),
-        toggle: (messages) => {
-          if (!locked) setChoice((old) => toggleMessages(old, messages));
-        },
-        mark: (message) =>
-          choice.chosen.has(message.typeName) &&
-          needsAddress(choice, message, parts) && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <Warning color="warning" sx={{ fontSize: 14 }} />
-              <Typography variant="caption">{texts.needsAddress}</Typography>
-            </Box>
-          ),
-        below: (message) => {
-          const { typeName, name } = message;
-          if (!choice.chosen.has(typeName)) return null;
-          const entered = choice.addresses[typeName];
-          const filter = choice.filters[typeName] ?? '';
-          const open = filterOpen.has(typeName) || filter !== '';
-          return (
-            <Box role="group" aria-label={name} sx={{ pl: 9, pr: 1, pb: 0.5 }}>
-              {entered && (
-                <Typography variant="caption" component="div" sx={{ overflowWrap: 'anywhere' }}>
-                  {formatAddress(entered, parts)}
-                </Typography>
-              )}
-              {(entered || needsAddress(choice, message, parts)) && (
-                <Button disabled={locked || parts.length === 0} onClick={() => setAddressFor(message)}>
-                  {texts.enterAddress}
-                </Button>
-              )}
-              {!open && (
-                <Button disabled={locked} onClick={() => setFilterOpen((old) => new Set(old).add(typeName))}>
-                  {texts.filter}
-                </Button>
-              )}
-              {open && (
-                <FilterInput
-                  icd={icd}
-                  message={name}
-                  text={filter}
-                  issue={wrongFilters.get(typeName)}
-                  disabled={locked}
-                  onChange={(text) => {
-                    setFilterOpen((old) => new Set(old).add(typeName));
-                    setChoice((old) => ({ ...old, filters: { ...old.filters, [typeName]: text } }));
-                  }}
-                />
-              )}
-            </Box>
-          );
-        },
-      }
-    : undefined;
+  const choosing: Choosing = {
+    state: (messages) => groupState(messages, choice.chosen),
+    toggle: (messages) => setChoice((old) => toggleMessages(old, messages)),
+    beside: (message) => {
+      const { typeName, name } = message;
+      if (!choice.chosen.has(typeName)) return null;
+      const entered = choice.addresses[typeName];
+      const missing = needsAddress(choice, message, parts);
+      return (
+        <Box
+          role="group"
+          aria-label={name}
+          sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, maxWidth: '65%' }}
+        >
+          {(entered || missing) && (
+            <Button
+              color={missing ? 'warning' : 'primary'}
+              startIcon={missing && <Warning />}
+              disabled={parts.length === 0}
+              onClick={() => setAddressFor(message)}
+              sx={{ textTransform: 'none', textAlign: 'left', overflowWrap: 'anywhere' }}
+            >
+              {missing ? texts.enterAddress : formatAddress(entered, parts)}
+            </Button>
+          )}
+          <MessageFilter
+            icd={icd}
+            message={message}
+            text={choice.filters[typeName] ?? ''}
+            issue={wrongFilters.get(typeName)}
+            onChange={(text) => setChoice((old) => ({ ...old, filters: { ...old.filters, [typeName]: text } }))}
+          />
+        </Box>
+      );
+    },
+  };
 
   return (
-    <Box
-      component="aside"
-      sx={{
-        width: 420,
-        flexShrink: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: 0,
-        bgcolor: 'background.paper',
-        borderRight: 1,
-        borderColor: 'divider',
-      }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, pt: 1 }}>
-        <SavedChoices
-          disabled={locked}
-          plan={() => toPlan(icd, choice)}
-          onLoad={(plan) => setChoice(fromPlan(plan, icd))}
-        />
-        <Typography variant="body2" role="status" sx={{ flex: 1, textAlign: 'right' }}>
-          {texts.chosenCount(chosenMessages(icd, choice).length, icd?.messages.length ?? 0)}
+    <>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, pt: 2 }}>
+        <Typography variant="h6" component="h2" sx={{ flex: 1 }}>
+          {texts.chooseMessages}
         </Typography>
-        <Button
-          disabled={locked || choice.chosen.size === 0}
-          onClick={() => setChoice((old) => ({ ...old, chosen: new Set() }))}
-        >
-          {texts.clear}
+        <Button disabled={shown.length === 0} onClick={() => setChoice((old) => toggleMessages(old, shown))}>
+          {allChosen ? texts.chooseNone : texts.chooseAll}
         </Button>
+        <SavedChoices plan={() => toPlan(icd, choice)} onLoad={(plan) => setChoice(fromPlan(plan, icd))} />
       </Box>
-      {icd ? (
-        <MessageList messages={icd.messages} view={session.view} choosing={choosing} />
-      ) : (
-        <Typography color="text.secondary" sx={{ flex: 1, p: 2 }}>
-          {texts.noIcdTitle}
-        </Typography>
-      )}
+      <MessageList messages={icd.messages} view={view} choosing={choosing} />
       <OtherTraffic
         addresses={choice.other}
         parts={parts}
-        disabled={locked}
         onChange={(other) => setChoice((old) => ({ ...old, other }))}
       />
       {addressFor && (
@@ -146,6 +94,6 @@ export function ChoicePanel({ icd, parts, session, locked }: Props) {
           }}
         />
       )}
-    </Box>
+    </>
   );
 }

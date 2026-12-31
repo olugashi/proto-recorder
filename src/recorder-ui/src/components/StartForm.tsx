@@ -7,21 +7,23 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { startRecording } from '../api/recorder';
 import type { Connection, Icd, RecorderStatus } from '../api/types';
-import { toPlan } from '../model/choice';
+import { chosenMessages, toPlan } from '../model/choice';
 import { failureText } from '../model/issues';
 import { texts } from '../texts';
+import type { Connections } from './useConnections';
 import type { RecordSession } from './useRecordSession';
 
 interface Props {
-  icd: Icd | null;
-  connections: Connection[];
+  icd: Icd;
+  connections: Connections;
   connection: Connection | undefined;
   blocker: string | null;
   session: RecordSession;
   onStarted: (status: RecorderStatus) => void;
+  onConnections: () => void;
 }
 
-export function StartForm({ icd, connections, connection, blocker, session, onStarted }: Props) {
+export function StartForm({ icd, connections, connection, blocker, session, onStarted, onConnections }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,45 +42,64 @@ export function StartForm({ icd, connections, connection, blocker, session, onSt
     }
   };
 
+  const several = connections.connections.length > 1;
   return (
-    <Box
-      component="form"
-      sx={{ maxWidth: 480, display: 'flex', flexDirection: 'column', gap: 2 }}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!blocker && !busy) void start();
-      }}
-    >
-      <TextField
-        select
-        label={texts.connection}
-        value={connection?.id ?? ''}
-        disabled={connections.length === 0}
-        onChange={(e) => session.setConnectionId(e.target.value)}
+    <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', px: 1, py: 2 }}>
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+      <Box
+        component="form"
+        sx={{ display: 'flex', alignItems: 'center', gap: 2 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!blocker && !busy) void start();
+        }}
       >
-        {connections.map((c) => (
-          <MenuItem key={c.id} value={c.id}>
-            {c.name}
-          </MenuItem>
-        ))}
-      </TextField>
-      <TextField
-        label={texts.recordingName}
-        helperText={texts.recordingNameHelp}
-        value={session.name}
-        onChange={(e) => session.setName(e.target.value)}
-      />
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-        <Button type="submit" variant="contained" disabled={!!blocker || busy} sx={{ flexShrink: 0 }}>
-          {texts.startRecording}
-        </Button>
-        {blocker && (
+        <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography role="status" variant="body2">
-            {blocker}
+            {texts.chosenCount(chosenMessages(icd, session.choice).length, icd.messages.length)}
           </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+            {connection && blocker ? blocker : connection && !several && texts.fromConnection(connection.name)}
+          </Typography>
+        </Box>
+        {several && (
+          <TextField
+            select
+            label={texts.connection}
+            value={connection?.id ?? ''}
+            onChange={(e) => session.setConnectionId(e.target.value)}
+            sx={{ width: 200 }}
+          >
+            {connections.connections.map((c) => (
+              <MenuItem key={c.id} value={c.id}>
+                {c.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
+        {connection && (
+          <>
+            <TextField
+              label={texts.recordingName}
+              value={session.name}
+              onChange={(e) => session.setName(e.target.value)}
+              sx={{ width: 220 }}
+            />
+            <Button type="submit" variant="contained" size="large" disabled={!!blocker || busy} sx={{ flexShrink: 0 }}>
+              {texts.startRecording}
+            </Button>
+          </>
+        )}
+        {!connection && connections.loaded && (
+          <Button variant="contained" size="large" onClick={onConnections} sx={{ flexShrink: 0 }}>
+            {texts.createConnection}
+          </Button>
         )}
       </Box>
-      {error && <Alert severity="error">{error}</Alert>}
     </Box>
   );
 }

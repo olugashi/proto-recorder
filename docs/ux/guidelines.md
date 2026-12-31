@@ -6,7 +6,7 @@ The user investigates an incident. The user knows the messages, but not Protocol
 
 | Screen | Purpose | Requirements |
 | --- | --- | --- |
-| Record | ICD tree on the left, filter above, live counters, one Start button | REC-011 to REC-013 |
+| Record | One list to choose messages with their conditions, one Start button, then live counters | REC-011 to REC-013 |
 | Recordings | List of recordings | REC-014 |
 | Investigate | Time line, filters, table, details. "Replay…" uses the current filter | REC-020, REC-021, REC-030 |
 | Replay | Summary, confirmation, controls and progress | REC-030 to REC-033 |

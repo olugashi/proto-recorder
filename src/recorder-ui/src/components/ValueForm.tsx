@@ -5,10 +5,10 @@ import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import { useState, type FormEvent } from 'react';
-import { comparison, joinName, numberPattern, type Comparison, type Operator } from '../../model/condition';
-import { fieldOf, type FieldInfo, type ValueKind } from '../../model/paths';
-import { partLabel } from '../../model/messages';
-import { texts } from '../../texts';
+import { comparison, joinName, numberPattern, type Comparison, type Operator } from '../model/condition';
+import { fieldOf, type FieldInfo, type ValueKind } from '../model/paths';
+import { partLabel } from '../model/messages';
+import { texts } from '../texts';
 
 /** What the name of the comparison stands for. */
 export type ValueSubject = 'field' | 'address' | 'property' | 'size';

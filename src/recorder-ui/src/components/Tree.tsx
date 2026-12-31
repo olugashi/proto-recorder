@@ -2,7 +2,7 @@ import ChevronRight from '@mui/icons-material/ChevronRight';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import Box from '@mui/material/Box';
 import Checkbox from '@mui/material/Checkbox';
-import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { TreeRow } from '../model/fields';
 
 interface Props<T extends TreeRow> {
@@ -18,13 +18,13 @@ interface Props<T extends TreeRow> {
   onCheck?: (row: T) => void;
   /** Enter on a row that cannot be opened or checked. */
   onOpen?: (row: T, element: HTMLElement) => void;
-  /** Controls that belong to a row. They are outside of the row, so that its keys do not act on them. */
-  below?: (row: T) => ReactNode;
+  /** Controls that belong to a row. They are next to the row and not in it, so that its keys do not act on them. */
+  beside?: (row: T) => ReactNode;
   children: (row: T) => ReactNode;
 }
 
 /** An ARIA tree as a flat list of its visible rows. It is one tab stop, and the arrow keys move in it. */
-export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, onToggle, checked, onCheck, onOpen, below, children }: Props<T>) {
+export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, onToggle, checked, onCheck, onOpen, beside, children }: Props<T>) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const elements = useRef(new Map<string, HTMLElement>());
   const tabStop = rows.find((r) => r.id === activeId) ?? rows.find((r) => r.id === selectedId) ?? rows[0];
@@ -69,7 +69,7 @@ export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, o
   return (
     <Box role="tree" aria-label={label}>
       {rows.map((row, index) => (
-        <Fragment key={row.id}>
+        <Box key={row.id} sx={{ display: 'flex', alignItems: 'center' }}>
           <Box
           ref={(element: HTMLElement | null) => {
             if (element) elements.current.set(row.id, element);
@@ -94,6 +94,8 @@ export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, o
           }}
           onKeyDown={(event) => onKeyDown(event, row, index)}
           sx={{
+            flex: 1,
+            minWidth: 0,
             display: 'flex',
             alignItems: 'flex-start',
             gap: 0.5,
@@ -126,8 +128,8 @@ export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, o
           )}
           <Box sx={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>{children(row)}</Box>
         </Box>
-        {below?.(row)}
-        </Fragment>
+          {beside?.(row)}
+        </Box>
       ))}
     </Box>
   );

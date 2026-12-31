@@ -8,6 +8,7 @@
 | T-304 Screen. **Read:** `docs/ux/investigate.md`, `docs/ux/guidelines.md` | REC-020, REC-021 | `ui-developer` | `npm test` and `npm run build` in `src/recorder-ui` | Done, reviewed |
 | T-305 A recording with 1,000,000 messages | REC-020 | `qa-engineer` | QA report in this file | Done, reviewed |
 | T-306 Docker image for Linux | REC-052 | `host-developer` | `docker compose build && tests/check-image.sh` | Done |
+| T-307 A simpler Record screen. **Read:** `docs/ux/record.md` | REC-011 to REC-013 | `ui-developer` | `npm test` and `npm run build` in `src/recorder-ui` | Done |
 
 ## QA report
 
@@ -25,6 +26,7 @@ A generated recording with 1,000,000 messages (121 MB), on 4 cores. To repeat it
 | Docker image: `tests/check-image.sh` | It answers, has no root rights, and keeps its data when the container is replaced |
 | Stop the container during a recording from a broker on the host, and replace it | The recording is complete and can be opened |
 | Rename the recording while its screen is open | Works, and the screen continues |
+| The Record screen in a browser with the real program and RabbitMQ | Choose, add a condition, record, stop, open the recording. 111 messages stored and 112 rejected by the condition. No error |
 | Independent review of the core, storage and API | 9 findings, 1 of them blocking. All are fixed, most of them with a test |
 
 Not checked: Firefox and Safari, a screen reader, and windows that are narrower than 1280 pixels.

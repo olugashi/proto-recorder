@@ -15,12 +15,11 @@ import { texts } from '../texts';
 import { FieldsDialog } from './FieldsDialog';
 
 interface Props {
-  disabled: boolean;
   plan: () => Plan;
   onLoad: (plan: Plan) => void;
 }
 
-export function SavedChoices({ disabled, plan, onLoad }: Props) {
+export function SavedChoices({ plan, onLoad }: Props) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [saved, setSaved] = useState<SavedPlan[] | null>(null);
   const [naming, setNaming] = useState(false);
@@ -45,16 +44,14 @@ export function SavedChoices({ disabled, plan, onLoad }: Props) {
   return (
     <>
       <Button
-        variant="outlined"
         endIcon={<ArrowDropDown />}
-        disabled={disabled}
         aria-haspopup="dialog"
         onClick={(e) => {
           setAnchor(e.currentTarget);
           void attempt(read);
         }}
       >
-        {texts.choice}
+        {texts.savedChoices}
       </Button>
       <Popover
         open={anchor !== null && !naming}

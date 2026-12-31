@@ -42,7 +42,7 @@ export function MessagePicker({ icd, types, chosen, onChange }: Props) {
                 {texts.notInRecording}
               </Typography>
             ),
-          below: () => null,
+          beside: () => null,
         }}
       />
       {!all && others.length > 0 && (

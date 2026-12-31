@@ -19,7 +19,6 @@ describe('before a recording', () => {
 
     await user.click(await item(/Order/));
     expect(screen.getByText(texts.needsAddressReason('Order'))).toBeTruthy();
-    expect(screen.getByText(texts.needsAddress)).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: texts.enterAddress }));
     const dialog = await screen.findByRole('dialog');
@@ -28,9 +27,29 @@ describe('before a recording', () => {
     await waitFor(() => expect(startButton().disabled).toBe(false));
   });
 
-  it('asks for a connection', async () => {
-    startApp('record', { 'GET /api/connections': () => json([]) });
-    expect(await screen.findByText(texts.noConnection)).toBeTruthy();
+  it('offers to create the first connection', async () => {
+    const { user } = startApp('record', { 'GET /api/connections': () => json([]) });
+    await user.click(await screen.findByRole('button', { name: texts.createConnection }));
+    expect(await screen.findByRole('dialog', { name: texts.connectionsTitle })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: texts.startRecording })).toBeNull();
+  });
+
+  it('asks for the connection only if there are several', async () => {
+    const { user, bodies } = startApp('record', {
+      'GET /api/connections': () => json([connection, { ...connection, id: 'c2', name: 'Lab' }]),
+      'POST /api/recorder/start': () => json(recording),
+    });
+    await user.click(await item(/OvenReading/));
+    await user.click(await screen.findByRole('combobox', { name: texts.connection }));
+    await user.click(await screen.findByRole('option', { name: 'Lab' }));
+    await user.click(startButton());
+    expect(bodies('POST /api/recorder/start')[0].connectionId).toBe('c2');
+  });
+
+  it('offers to load an ICD', async () => {
+    startApp('record', { 'GET /api/icd': none });
+    expect(await screen.findByText(texts.noIcdTitle)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: texts.startRecording })).toBeNull();
   });
 
   it('sends the chosen messages, filters and addresses as the plan', async () => {
@@ -41,8 +60,20 @@ describe('before a recording', () => {
       },
     });
     await user.click(await item(/OvenReading/));
-    await user.click(screen.getByRole('button', { name: texts.filter }));
-    await user.type(screen.getByRole('textbox', { name: texts.filterLabel('OvenReading') }), 'temperature > 200');
+    const add = async (field: string, operator: string, value: string) => {
+      await user.click(screen.getByRole('button', { name: texts.addConditionTo('OvenReading') }));
+      const form = within(await screen.findByRole('dialog'));
+      await user.type(form.getByRole('combobox', { name: texts.field }), `${field}{ArrowDown}{Enter}`);
+      await user.click(form.getByRole('combobox', { name: texts.operator }));
+      await user.click(await screen.findByRole('option', { name: operator }));
+      await user.type(form.getByRole('textbox', { name: texts.value }), value);
+      await user.click(form.getByRole('button', { name: texts.add }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+    await add('temperature', texts.operators['>'], '200');
+    await add('temperature', texts.operators['<'], '300');
+    await add('history.label', texts.operators['~='], 'x');
+    await user.click(screen.getByRole('button', { name: texts.removeFilter('history.label contains x') }));
 
     // The check of a module chooses all its messages, and a second click none.
     (await item(/^shop/)).focus();
@@ -65,7 +96,7 @@ describe('before a recording', () => {
         name: '',
         connectionId: connection.id,
         plan: {
-          messages: [{ typeName: 'oven.v1.OvenReading', address: null, filter: 'temperature > 200' }],
+          messages: [{ typeName: 'oven.v1.OvenReading', address: null, filter: 'temperature > 200 && temperature < 300' }],
           otherAddresses: [{ parts: { topic_name: 'debug' } }],
         },
       },
@@ -78,7 +109,8 @@ describe('before a recording', () => {
         json({ code: 'filter-invalid', parameters: { problem: 'value-expected', position: '14' } }, 422),
     });
     await user.click(await item(/OvenReading/));
-    await user.click(screen.getByRole('button', { name: texts.filter }));
+    await user.click(screen.getByRole('button', { name: texts.addConditionTo('OvenReading') }));
+    await user.click(await screen.findByRole('button', { name: texts.writeFilter }));
     await user.click(screen.getByRole('textbox', { name: texts.filterLabel('OvenReading') }));
     await user.paste('temperature > ?x');
     // The filter is checked a moment after typing, not at once.
@@ -88,6 +120,8 @@ describe('before a recording', () => {
     expect(alert.textContent).toContain(texts.filterProblems['value-expected']);
     expect(alert.querySelector('u')?.textContent).toBe('?x');
     expect(alert.textContent).toContain('temperature > ?x');
+    await user.click(screen.getByRole('button', { name: texts.done }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText(texts.wrongFilterReason('OvenReading'))).toBeTruthy();
     expect(startButton().disabled).toBe(true);
     expect(bodies('POST /api/filters/check')).toEqual([{ typeName: 'oven.v1.OvenReading', text: 'temperature > ?x' }]);
@@ -114,11 +148,11 @@ describe('before a recording', () => {
       'PUT /api/plans': none,
     });
     await item(/OvenAlarm/);
-    await user.click(screen.getByRole('button', { name: texts.choice }));
+    await user.click(screen.getByRole('button', { name: texts.savedChoices }));
     await user.click(await screen.findByRole('button', { name: 'Alarms' }));
     expect((await item(/OvenAlarm/)).getAttribute('aria-checked')).toBe('true');
 
-    await user.click(screen.getByRole('button', { name: texts.choice }));
+    await user.click(screen.getByRole('button', { name: texts.savedChoices }));
     await user.click(await screen.findByRole('button', { name: texts.saveChoice }));
     await user.type(await screen.findByRole('textbox', { name: /Name/ }), 'Copy');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: texts.save }));
@@ -133,12 +167,15 @@ describe('during and after a recording', () => {
     fileSize: 1_500_000,
     messages: 12,
     types: [
-      { typeName: 'oven.v1.OvenReading', messages: 10, bytes: 2000, rejected: 0, rate: 2 },
+      { typeName: 'oven.v1.OvenReading', messages: 10, bytes: 2000, rejected: 4, rate: 2 },
       { typeName: null, messages: 2, bytes: 10, rejected: 0, rate: 0 },
     ],
     plan: {
-      messages: ['oven.v1.OvenReading', 'oven.v1.OvenAlarm'].map((typeName) => ({ typeName, address: null, filter: null })),
-      otherAddresses: [],
+      messages: [
+        { typeName: 'oven.v1.OvenReading', address: null, filter: 'temperature > 200' },
+        { typeName: 'oven.v1.OvenAlarm', address: null, filter: null },
+      ],
+      otherAddresses: [{ parts: { topic_name: 'debug' } }],
     },
     gapCount: 1,
     gaps: [
@@ -154,18 +191,19 @@ describe('during and after a recording', () => {
     expect(window.location.hash).toBe('#/record');
 
     const table = await screen.findByRole('table', { name: texts.recordedMessages });
-    expect(within(table).getByRole('row', { name: /OvenReading 10 2\.0 2\.0 kB/ })).toBeTruthy();
+    expect(within(table).getByRole('row', { name: /OvenReading.* 10 2\.0 2\.0 kB 4/ })).toBeTruthy();
     expect(within(table).getByRole('row', { name: new RegExp(texts.notRecognized) })).toBeTruthy();
 
     // The page was loaded during the recording, and still knows what was chosen.
     expect(within(table).getByRole('row', { name: /OvenAlarm 0/ })).toBeTruthy();
-    expect((await item(/OvenAlarm/)).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText(texts.recordedWhen('temperature > 200'))).toBeTruthy();
+    expect(screen.getByText(texts.alsoRecorded('Topic: debug'))).toBeTruthy();
     expect(screen.getByText(texts.connectionLost)).toBeTruthy();
     expect(screen.getByText(texts.gapCount(1))).toBeTruthy();
     expect(screen.getByText(/too many messages, duration 00:00:05, at least 7 messages/)).toBeTruthy();
     expect(screen.getByText(texts.waitingFor('Topic: later'))).toBeTruthy();
     expect(screen.getByText('1.5 MB')).toBeTruthy();
-    expect(screen.queryByText(texts.rejected)).toBeNull();
+    expect(screen.getAllByText(texts.rejected).length).toBe(2);
 
     routes['GET /api/recorder'] = () => {
       throw new TypeError('down');
@@ -179,7 +217,7 @@ describe('during and after a recording', () => {
     expect(calls.length).toBeGreaterThan(before);
   });
 
-  it('locks the choice, stops, and offers a new recording', async () => {
+  it('hides the choice, stops, and offers a new recording with the same choice', async () => {
     const plan = { messages: [{ typeName: 'oven.v1.OvenReading', address: null, filter: null }], otherAddresses: [] };
     const { user, routes } = startApp('record', {
       'POST /api/recorder/start': () => {
@@ -192,15 +230,22 @@ describe('during and after a recording', () => {
     await waitFor(() => expect(startButton().disabled).toBe(false));
     await user.click(startButton());
     await screen.findByRole('button', { name: texts.stop });
-    await user.click(await item(/Order/));
-    expect((await item(/Order/)).getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByRole('treeitem')).toBeNull();
+    expect(screen.queryByText(texts.rejected)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: texts.stop }));
     expect(await screen.findByText(texts.stored)).toBeTruthy();
     expect(screen.getByRole('row', { name: /OvenReading 0 0 B/ })).toBeTruthy();
     expect(screen.queryByText(texts.perSecond)).toBeNull();
     await user.click(screen.getByRole('button', { name: texts.newRecording }));
-    expect(startButton()).toBeTruthy();
+    expect((await item(/OvenReading/)).getAttribute('aria-checked')).toBe('true');
+    expect(startButton().disabled).toBe(false);
+  });
+
+  it('opens the ended recording', async () => {
+    const { user } = startApp('record', { 'GET /api/recorder': () => json({ ...recording, state: 'Stopped' }) });
+    await user.click(await screen.findByRole('button', { name: texts.openRecording }));
+    expect(window.location.hash).toBe('#/recordings/r1');
   });
 
   it('shows why a recording ended', async () => {

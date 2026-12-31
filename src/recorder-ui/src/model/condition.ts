@@ -88,21 +88,33 @@ export interface Comparison {
   value: string;
 }
 
-/** Comparisons that are joined by `||` only. Null for any other text. */
-export function simpleComparisons(condition: string): Comparison[] | null {
+/** Comparisons that are joined by one operator only, each also as it is written. Null for any other text. */
+function scan(condition: string, joint: '&&' | '||'): (Comparison & { text: string })[] | null {
   const pattern = new RegExp(
-    String.raw`\s*(${name})\s*(==|!=|>=|<=|~=|>|<)\s*("[^"]*"|'[^']*'|-?\d+(?:\.\d+)?|[A-Za-z_]\w*)\s*(\|\||$)`,
+    String.raw`\s*((${name})\s*(==|!=|>=|<=|~=|>|<)\s*("[^"]*"|'[^']*'|-?\d+(?:\.\d+)?|[A-Za-z_]\w*))\s*(${joint === '&&' ? '&&' : '\\|\\|'}|$)`,
     'y',
   );
-  const result: Comparison[] = [];
+  const result: (Comparison & { text: string })[] = [];
   for (;;) {
     const match = pattern.exec(condition);
     if (!match) return null;
-    const [, field, operator, value, joint] = match;
-    result.push({ name: field, operator: operator as Operator, value: /^["']/.test(value) ? value.slice(1, -1) : value });
-    if (!joint) return result;
+    const [, text, field, operator, value, next] = match;
+    result.push({ text, name: field, operator: operator as Operator, value: /^["']/.test(value) ? value.slice(1, -1) : value });
+    if (!next) return result;
   }
 }
+
+/** Comparisons that are joined by `||` only. Null for any other text. */
+export const simpleComparisons = (condition: string): Comparison[] | null => scan(condition, '||');
+
+/** The conditions of a filter that must all be true. A text that is not that simple is one condition. */
+export function splitConditions(filter: string): string[] {
+  if (!filter.trim()) return [];
+  return [...new Set(scan(filter, '&&')?.map((c) => c.text) ?? [filter.trim()])];
+}
+
+export const joinConditions = (conditions: string[]): string =>
+  conditions.length < 2 ? conditions.join('') : conditions.map((c) => (scan(c, '&&') ? c : `(${c})`)).join(' && ');
 
 const isMessage = (field: string) => field === '$message' || field === '$module';
 

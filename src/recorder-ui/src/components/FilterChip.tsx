@@ -2,7 +2,7 @@ import Close from '@mui/icons-material/Close';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
-import { texts } from '../../texts';
+import { texts } from '../texts';
 
 interface Props {
   name: string;

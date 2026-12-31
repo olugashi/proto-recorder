@@ -24,12 +24,12 @@ import { texts } from '../../texts';
 import { FilterIssue } from '../FilterIssue';
 import { CheckList } from './CheckList';
 import { ConditionInput } from './ConditionInput';
-import { FilterChip } from './FilterChip';
+import { FilterChip } from '../FilterChip';
 import { MessagePicker } from './MessagePicker';
 import { MoreMenu } from './MoreMenu';
 import { TimeForm } from './TimeForm';
 import type { SearchFailure } from './useSearch';
-import { subjectOf, ValueForm, type ValueSubject } from './ValueForm';
+import { subjectOf, ValueForm, type ValueSubject } from '../ValueForm';
 
 /** The place that is open. `replaces` is the index of the condition that is changed there. */
 type Place = { replaces: number | null } & (

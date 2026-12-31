@@ -10,23 +10,27 @@ interface Props {
   message: string;
   text: string;
   issue: Issue | undefined;
-  disabled: boolean;
   onChange: (text: string) => void;
+  onEnter: () => void;
 }
 
-export function FilterInput({ icd, message, text, issue, disabled, onChange }: Props) {
+export function FilterInput({ icd, message, text, issue, onChange, onEnter }: Props) {
   const errorId = useId();
   return (
     <>
       <TextField
         fullWidth
         multiline
-        autoFocus={text === ''}
-        disabled={disabled}
+        autoFocus
         error={!!issue}
         placeholder={texts.filterPlaceholder}
         value={text}
         onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          onEnter();
+        }}
         slotProps={{
           htmlInput: {
             'aria-label': texts.filterLabel(message),
