@@ -1,0 +1,12 @@
+bin/
+obj/
+node_modules/
+dist/
+.vs/
+.idea/
+*.user
+.env
+src/Recorder.Host/wwwroot/
+artifacts/
+data/
+*.recording
