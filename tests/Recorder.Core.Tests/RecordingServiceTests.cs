@@ -55,6 +55,7 @@ public sealed class RecordingServiceTests : IAsyncLifetime
         Assert.Equal((RecordingState.Stopped, 2L, (Issue?)null), (status.State, status.Messages, status.Problem));
         Assert.Equal((Reading, 2L, 4L, 0L), (status.Types.Single().TypeName, status.Types[0].Messages, status.Types[0].Bytes, status.Types[0].Rejected));
         Assert.Equal([Reading, Reading], _store.Messages.Select(m => m.TypeName));
+        Assert.Equal(Reading, status.Plan!.Messages.Single().TypeName);
         Assert.True(_store.Disposed);
         Assert.NotNull(_store.End);
     }

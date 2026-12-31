@@ -1,7 +1,8 @@
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import Box from '@mui/material/Box';
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import Checkbox from '@mui/material/Checkbox';
+import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { TreeRow } from '../model/fields';
 
 interface Props<T extends TreeRow> {
@@ -12,11 +13,16 @@ interface Props<T extends TreeRow> {
   /** The focus moved to this row. */
   onActivate?: (row: T) => void;
   onToggle: (row: T, open: boolean) => void;
+  /** Given for a tree with checkboxes: Space checks, and also Enter or a click on a row that cannot be opened. */
+  checked?: (row: T) => boolean | 'mixed';
+  onCheck?: (row: T) => void;
+  /** Controls that belong to a row. They are outside of the row, so that its keys do not act on them. */
+  below?: (row: T) => ReactNode;
   children: (row: T) => ReactNode;
 }
 
 /** An ARIA tree as a flat list of its visible rows. It is one tab stop, and the arrow keys move in it. */
-export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, onToggle, children }: Props<T>) {
+export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, onToggle, checked, onCheck, below, children }: Props<T>) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const elements = useRef(new Map<string, HTMLElement>());
   const tabStop = rows.find((r) => r.id === activeId) ?? rows.find((r) => r.id === selectedId) ?? rows[0];
@@ -48,7 +54,8 @@ export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, o
         break;
       case 'Enter':
       case ' ':
-        if (row.expanded !== undefined) onToggle(row, !row.expanded);
+        if (onCheck && (event.key === ' ' || row.expanded === undefined)) onCheck(row);
+        else if (row.expanded !== undefined) onToggle(row, !row.expanded);
         break;
       default:
         return;
@@ -59,8 +66,8 @@ export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, o
   return (
     <Box role="tree" aria-label={label}>
       {rows.map((row, index) => (
-        <Box
-          key={row.id}
+        <Fragment key={row.id}>
+          <Box
           ref={(element: HTMLElement | null) => {
             if (element) elements.current.set(row.id, element);
             else elements.current.delete(row.id);
@@ -71,6 +78,7 @@ export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, o
           aria-setsize={row.setSize}
           aria-expanded={row.expanded}
           aria-selected={selectedId === undefined ? undefined : selectedId === row.id}
+          aria-checked={checked?.(row)}
           tabIndex={row === tabStop ? 0 : -1}
           onFocus={() => {
             setActiveId(row.id);
@@ -79,6 +87,7 @@ export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, o
           onClick={(event) => {
             (event.currentTarget as HTMLElement).focus();
             if (row.expanded !== undefined) onToggle(row, !row.expanded);
+            else onCheck?.(row);
           }}
           onKeyDown={(event) => onKeyDown(event, row, index)}
           sx={{
@@ -98,8 +107,24 @@ export function Tree<T extends TreeRow>({ label, rows, selectedId, onActivate, o
             {row.expanded === true && <ExpandMore fontSize="small" />}
             {row.expanded === false && <ChevronRight fontSize="small" />}
           </Box>
+          {checked && (
+            <Checkbox
+              size="small"
+              sx={{ p: 0 }}
+              checked={checked(row) === true}
+              indeterminate={checked(row) === 'mixed'}
+              tabIndex={-1}
+              slotProps={{ input: { 'aria-hidden': true, tabIndex: -1 } }}
+              onClick={(event) => {
+                event.stopPropagation();
+                onCheck?.(row);
+              }}
+            />
+          )}
           <Box sx={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>{children(row)}</Box>
         </Box>
+        {below?.(row)}
+        </Fragment>
       ))}
     </Box>
   );

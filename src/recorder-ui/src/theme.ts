@@ -27,6 +27,8 @@ declare module '@mui/material/styles' {
 
 const dark = {
   primary: '#90caf9',
+  warning: '#ffa726',
+  error: '#f44336',
   background: { default: '#121212', paper: '#1e1e1e' },
   syntax: { key: '#9cdcfe', string: '#ce9178', number: '#b5cea8', bool: '#569cd6', null: '#808080', punct: '#8a8a8a' },
   activityBar: '#333333',
@@ -35,8 +37,10 @@ const dark = {
 };
 
 const light = {
-  // Darker than in proto-monitor, so that text buttons on the background have a contrast of 4.5:1.
+  // Darker than in proto-monitor, so that coloured text on the background has a contrast of 4.5:1.
   primary: '#1565c0',
+  warning: '#a14a00',
+  error: '#c62828',
   background: { default: '#f5f5f5', paper: '#ffffff' },
   syntax: { key: '#0451a5', string: '#a31515', number: '#098658', bool: '#0000ff', null: '#808080', punct: '#6a6a6a' },
   activityBar: '#e0e0e0',
@@ -57,8 +61,8 @@ export function makeTheme(mode: PaletteMode): Theme {
       primary: { main: c.primary },
       secondary: { main: '#ce93d8' },
       success: { main: '#66bb6a' },
-      warning: { main: '#ffa726' },
-      error: { main: '#f44336' },
+      warning: { main: c.warning },
+      error: { main: c.error },
       background: c.background,
       syntax: c.syntax,
       activityBar: c.activityBar,
@@ -77,6 +81,8 @@ export function makeTheme(mode: PaletteMode): Theme {
       MuiTooltip: { defaultProps: { arrow: true } },
       // Scrollbars follow the palette mode (previously fixed dark values in global.css).
       MuiInputBase: { styleOverrides: { input: { '&::placeholder': { opacity: 0.75 } } } },
+      // A text field shows its focus with its own border. A second outline crosses its label.
+      MuiOutlinedInput: { styleOverrides: { input: { '&:focus-visible': { outline: 'none !important' } } } },
       MuiCssBaseline: {
         styleOverrides: {
           ':focus-visible, .Mui-focusVisible': { outline: `2px solid ${c.primary} !important`, outlineOffset: -2 },

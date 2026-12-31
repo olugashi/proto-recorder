@@ -8,6 +8,13 @@ export class UnexpectedStatus extends Error {
   }
 }
 
+/** The server refused, and says why. */
+export class IssueError extends Error {
+  constructor(readonly issue: Issue) {
+    super(issue.code);
+  }
+}
+
 export interface Identity {
   name: string;
   version: string;
@@ -21,6 +28,28 @@ async function send(url: string, init?: RequestInit): Promise<Response> {
   } catch {
     throw new ServerUnreachable();
   }
+}
+
+async function check(response: Response): Promise<Response> {
+  if (response.ok) return response;
+  if ([404, 409, 422].includes(response.status)) {
+    const issue = (await response.json().catch(() => null)) as Issue | null;
+    if (issue?.code) throw new IssueError(issue);
+  }
+  throw new UnexpectedStatus(response.status);
+}
+
+export async function query<T>(url: string, init?: RequestInit): Promise<T> {
+  return (await (await check(await send(url, init))).json()) as T;
+}
+
+/** A request whose answer has no content that is needed. */
+export async function command(url: string, init?: RequestInit): Promise<void> {
+  await check(await send(url, init));
+}
+
+export function jsonBody(method: string, body: unknown): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
 /** Null if no ICD is loaded. */

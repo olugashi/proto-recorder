@@ -17,7 +17,11 @@ function start(...answers: (Response | Error | Promise<Response>)[]) {
     if (answer instanceof Error) fetch.mockRejectedValueOnce(answer);
     else fetch.mockImplementationOnce(() => Promise.resolve(answer));
   }
-  vi.stubGlobal('fetch', fetch);
+  // Only the requests about the ICD take part in this order. The rest of the program gets empty answers.
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/icd')) return fetch(url, init);
+    return Promise.resolve(json(url === '/api/recorder' ? { state: 'Stopped', id: null } : []));
+  });
   render(
     <ColorModeProvider>
       <App />

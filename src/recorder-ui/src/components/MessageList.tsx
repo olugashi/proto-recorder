@@ -2,26 +2,39 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useState } from 'react';
+import type { ReactNode } from 'react';
 import type { IcdMessage } from '../api/types';
-import { messageRows, searchMessages } from '../model/messages';
+import { messageRows, searchMessages, type MessageRow } from '../model/messages';
 import { texts } from '../texts';
 import { Tree } from './Tree';
+import type { ListView } from './useListView';
+
+/** Turns the list into a list with checkboxes. */
+export interface Choosing {
+  state: (messages: IcdMessage[]) => boolean | 'mixed';
+  toggle: (messages: IcdMessage[]) => void;
+  mark: (message: IcdMessage) => ReactNode;
+  below: (message: IcdMessage) => ReactNode;
+}
 
 interface Props {
   messages: IcdMessage[];
-  selected: string | null;
-  onSelect: (typeName: string) => void;
+  view: ListView;
+  selected?: string | null;
+  onSelect?: (typeName: string) => void;
+  choosing?: Choosing;
 }
 
 const nothingCollapsed: ReadonlySet<string> = new Set();
 
-export function MessageList({ messages, selected, onSelect }: Props) {
-  const [search, setSearch] = useState('');
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(nothingCollapsed);
+export function MessageList({ messages, view, selected, onSelect, choosing }: Props) {
+  const { search, setSearch } = view;
   const found = searchMessages(messages, search);
   // A search shows every match, also in a collapsed group.
-  const rows = messageRows(found, search.trim() ? nothingCollapsed : collapsed);
+  const rows = messageRows(found, search.trim() ? nothingCollapsed : view.collapsed);
+  /** A group row stands for its messages that the search shows. */
+  const membersOf = (row: MessageRow) =>
+    row.message ? [row.message] : found.filter((m) => m.module === row.module);
 
   return (
     <>
@@ -50,15 +63,11 @@ export function MessageList({ messages, selected, onSelect }: Props) {
             label={texts.messageList}
             rows={rows}
             selectedId={selected}
-            onActivate={(row) => row.message && onSelect(row.message.typeName)}
-            onToggle={(row, open) =>
-              setCollapsed((old) => {
-                const next = new Set(old);
-                if (open) next.delete(row.id);
-                else next.add(row.id);
-                return next;
-              })
-            }
+            onActivate={(row) => row.message && onSelect?.(row.message.typeName)}
+            onToggle={(row, open) => view.setOpen(row.id, open)}
+            checked={choosing && ((row) => choosing.state(membersOf(row)))}
+            onCheck={choosing && ((row) => choosing.toggle(membersOf(row)))}
+            below={choosing && ((row) => row.message && choosing.below(row.message))}
           >
             {(row) =>
               row.message ? (
@@ -67,6 +76,7 @@ export function MessageList({ messages, selected, onSelect }: Props) {
                   <Typography variant="caption" color="text.secondary" component="div">
                     {texts.route(row.message.sender, row.message.receiver)}
                   </Typography>
+                  {choosing?.mark(row.message)}
                 </>
               ) : (
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>

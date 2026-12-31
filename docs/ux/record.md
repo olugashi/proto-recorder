@@ -22,7 +22,7 @@ interface Plan { messages: PlannedMessage[]; otherAddresses: Address[] }
 interface PlannedMessage { typeName: string; address: Address | null; filter: string | null } // address: only if the user entered one
 interface SavedPlan { name: string; plan: Plan }
 interface RecorderStatus {
-  state: 'Stopped' | 'Recording' | 'Stopping'; id: string | null; name: string; started: string; duration: string /* "00:01:02.123", or "1.02:03:04" with days */;
+  state: 'Stopped' | 'Recording' | 'Stopping'; id: string | null; name: string; plan: Plan | null; started: string; duration: string /* "00:01:02.123", or "1.02:03:04" with days */;
   connected: boolean; fileSize: number; messages: number; rejected: number; types: TypeCount[];
   gapCount: number; gaps: Gap[]; waitingFor: Address[]; problem: Issue | null }
 interface TypeCount { typeName: string | null /* not recognized */; messages: number; bytes: number; rejected: number; rate: number }

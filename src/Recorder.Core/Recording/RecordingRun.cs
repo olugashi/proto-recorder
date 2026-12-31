@@ -24,6 +24,7 @@ internal sealed class RecordingRun
     private readonly SemaphoreSlim _units = new(Units);
     private readonly CancellationTokenSource _abort = new();
     private readonly string _name;
+    private readonly RecordingPlan _plan;
     private readonly DateTimeOffset _started;
     private readonly IMessageReceiver _receiver;
     private readonly MessageSelector _selector;
@@ -38,11 +39,11 @@ internal sealed class RecordingRun
     private long _fileSize;
     private volatile Issue? _problem;
 
-    private RecordingRun(string name, DateTimeOffset started, IMessageReceiver receiver, MessageSelector selector, IRecordingWriter writer,
+    private RecordingRun(string name, RecordingPlan plan, DateTimeOffset started, IMessageReceiver receiver, MessageSelector selector, IRecordingWriter writer,
         ArrivalClock clock, TimeProvider time, RecordingLimits limits)
     {
-        (_name, _started, _receiver, _selector, _writer, _clock, _time, _limits) =
-            (name, started, receiver, selector, writer, clock, time, limits);
+        (_name, _plan, _started, _receiver, _selector, _writer, _clock, _time, _limits) =
+            (name, plan, started, receiver, selector, writer, clock, time, limits);
         _id = writer.Id;
         _counters = new RecordingCounters(time);
     }
@@ -52,13 +53,13 @@ internal sealed class RecordingRun
 
     public RecordingStatus Status => _counters.Status(
         Finished.IsCompleted ? RecordingState.Stopped : _stop is null ? RecordingState.Recording : RecordingState.Stopping,
-        _id, _name, _started, Volatile.Read(ref _fileSize), _problem);
+        _id, _name, _plan, _started, Volatile.Read(ref _fileSize), _problem);
 
     /// <param name="held">Is disposed at the end.</param>
-    public static RecordingRun Start(string name, DateTimeOffset started, IMessageReceiver receiver, MessageSelector selector,
+    public static RecordingRun Start(string name, RecordingPlan plan, DateTimeOffset started, IMessageReceiver receiver, MessageSelector selector,
         IRecordingWriter writer, IDisposable held, ArrivalClock clock, TimeProvider time, RecordingLimits limits)
     {
-        var run = new RecordingRun(name, started, receiver, selector, writer, clock, time, limits);
+        var run = new RecordingRun(name, plan, started, receiver, selector, writer, clock, time, limits);
         run.Finished = Task.Run(() => run.RunAsync(held));
         return run;
     }

@@ -50,7 +50,7 @@ public sealed class RecordingService(
             var started = clock.Now;
             var title = name.Trim() == "" ? $"{started.ToLocalTime():yyyy-MM-dd HH:mm:ss}" : name.Trim();
             var writer = store.Create(new NewRecording(title, connection.Name, connection.Kind, started, catalog));
-            _run = RecordingRun.Start(title, started, receiver, selector.Value, writer, held, clock, time, limits);
+            _run = RecordingRun.Start(title, plan, started, receiver, selector.Value, writer, held, clock, time, limits);
 
             // The run disposes them now.
             (held, receiver) = (null, null);

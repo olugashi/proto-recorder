@@ -83,7 +83,7 @@ internal sealed class RecordingCounters(TimeProvider time)
         }
     }
 
-    public RecordingStatus Status(RecordingState state, string id, string name, DateTimeOffset started, long fileSize, Issue? problem)
+    public RecordingStatus Status(RecordingState state, string id, string name, RecordingPlan plan, DateTimeOffset started, long fileSize, Issue? problem)
     {
         lock (_lock)
         {
@@ -95,7 +95,7 @@ internal sealed class RecordingCounters(TimeProvider time)
             var types = _types.Select(t => new TypeCount(t.Key == "" ? null : t.Key, t.Value.Messages, t.Value.Bytes, t.Value.Rejected,
                     state == RecordingState.Stopped ? 0 : (double)t.Value.CountBetween(second - seconds, second) / seconds))
                 .OrderBy(t => t.TypeName, StringComparer.Ordinal).ToList();
-            return new RecordingStatus(state, id, name, started, elapsed, _connected, fileSize, types.Sum(t => t.Messages),
+            return new RecordingStatus(state, id, name, plan, started, elapsed, _connected, fileSize, types.Sum(t => t.Messages),
                 types.Sum(t => t.Rejected), types, _gapCount, [.. _gaps], [.. _waiting], problem);
         }
     }

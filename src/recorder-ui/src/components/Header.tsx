@@ -1,16 +1,37 @@
+import Circle from '@mui/icons-material/FiberManualRecord';
 import DarkMode from '@mui/icons-material/DarkMode';
 import FileUpload from '@mui/icons-material/FileUpload';
 import LightMode from '@mui/icons-material/LightMode';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import type { Icd } from '../api/types';
+import type { Icd, RecorderStatus } from '../api/types';
 import { useColorMode } from '../colorMode';
+import { formatDuration } from '../model/format';
 import { texts } from '../texts';
+import { screens, type Screen } from './useScreen';
 
-export function Header({ icd, busy, onLoad }: { icd: Icd | null; busy: boolean; onLoad: () => void }) {
+const tabTexts: Record<Screen, string> = {
+  icd: texts.tabIcd,
+  record: texts.tabRecord,
+  recordings: texts.tabRecordings,
+};
+
+interface Props {
+  icd: Icd | null;
+  busy: boolean;
+  screen: Screen;
+  status: RecorderStatus | null;
+  onScreen: (screen: Screen) => void;
+  onConnections: () => void;
+  onLoad: () => void;
+}
+
+export function Header({ icd, busy, screen, status, onScreen, onConnections, onLoad }: Props) {
   const { mode, toggle } = useColorMode();
   const toggleText = mode === 'dark' ? texts.lightColors : texts.darkColors;
 
@@ -31,9 +52,28 @@ export function Header({ icd, busy, onLoad }: { icd: Icd | null; busy: boolean; 
       <Typography variant="h6" component="h1">
         {texts.title}
       </Typography>
-      <Typography color="text.secondary" noWrap sx={{ flex: 1 }}>
+      <Tabs
+        value={screen}
+        aria-label={texts.screens}
+        onChange={(_, value: Screen) => onScreen(value)}
+        sx={{ my: -1, '& .MuiTab-root': { minWidth: 0 } }}
+      >
+        {screens.map((s) => (
+          <Tab key={s} value={s} label={tabTexts[s]} />
+        ))}
+      </Tabs>
+      <Typography color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>
         {icd && `${icd.name} ${icd.version}`}
       </Typography>
+      {status && status.state !== 'Stopped' && (
+        <Button color="inherit" startIcon={<Circle color="error" />} onClick={() => onScreen('record')}>
+          {texts.recordingNow}
+          <Box component="span" sx={{ ml: 1, fontVariantNumeric: 'tabular-nums' }}>
+            {formatDuration(status.duration)}
+          </Box>
+        </Button>
+      )}
+      <Button onClick={onConnections}>{texts.connections}</Button>
       <Button variant="contained" startIcon={<FileUpload />} disabled={busy} onClick={onLoad}>
         {texts.load}
       </Button>
