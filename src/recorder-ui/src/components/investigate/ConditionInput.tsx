@@ -4,6 +4,7 @@ import MenuList from '@mui/material/MenuList';
 import Paper from '@mui/material/Paper';
 import TextField from '@mui/material/TextField';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { IssueError } from '../../api/client';
 import { checkCondition } from '../../api/investigate';
 import type { Icd, Issue } from '../../api/types';
@@ -41,10 +42,13 @@ export function ConditionInput({ recordingId, icd, words, initial, onAdd, onClos
 
   const accept = (item: string) => {
     const at = from + item.length;
-    setText(text.slice(0, from) + item + text.slice(to));
-    setCaret(at);
-    setHidden(true);
-    requestAnimationFrame(() => input.current?.setSelectionRange(at, at));
+    // Before the next key, which would otherwise be written at the old place.
+    flushSync(() => {
+      setText(text.slice(0, from) + item + text.slice(to));
+      setCaret(at);
+      setHidden(true);
+    });
+    input.current?.setSelectionRange(at, at);
   };
 
   const add = async () => {
