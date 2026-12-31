@@ -1,6 +1,5 @@
-import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
+import Link from '@mui/material/Link';
 import TableCell from '@mui/material/TableCell';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
@@ -9,12 +8,13 @@ import type { Recording } from '../api/types';
 import { formatCount, formatDateTime, formatSeconds, formatSize, secondsBetween } from '../model/format';
 import { issueText } from '../model/issues';
 import { texts } from '../texts';
+import { RecordingMarks } from './RecordingMarks';
 
 interface Props {
   recording: Recording;
   /** It is being recorded. */
   current: boolean;
-  onAction: (kind: 'edit' | 'delete') => void;
+  onAction: (kind: 'open' | 'edit' | 'delete') => void;
 }
 
 /** A damaged recording has only its ID and size. */
@@ -25,20 +25,19 @@ export function RecordingRow({ recording: r, current, onAction }: Props) {
   return (
     <TableRow>
       <TableCell component="th" scope="row" sx={{ minWidth: 180, overflowWrap: 'anywhere' }}>
-        <Typography variant="body2">{name}</Typography>
+        {current || r.damaged ? (
+          <Typography variant="body2">{name}</Typography>
+        ) : (
+          <Link component="button" type="button" variant="body2" sx={{ textAlign: 'left' }} onClick={() => onAction('open')}>
+            {name}
+          </Link>
+        )}
         {r.description && (
           <Typography variant="caption" color="text.secondary" component="div">
             {r.description}
           </Typography>
         )}
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-          {current && <Chip size="small" color="error" variant="outlined" label={texts.markCurrent} />}
-          {!current && !r.completed && !r.damaged && (
-            <Chip size="small" color="warning" variant="outlined" label={texts.markNotCompleted} />
-          )}
-          {r.gaps > 0 && <Chip size="small" color="warning" variant="outlined" label={texts.markGaps(r.gaps)} />}
-          {r.damaged && <Chip size="small" color="error" variant="outlined" label={texts.markDamaged} />}
-        </Box>
+        <RecordingMarks recording={r} current={current} />
         {!current && !r.completed && !r.damaged && (
           <Typography variant="caption" component="div">
             {texts.notCompletedHelp}
@@ -59,6 +58,9 @@ export function RecordingRow({ recording: r, current, onAction }: Props) {
       <TableCell>{known(`${r.icdName} ${r.icdVersion}`)}</TableCell>
       <TableCell>{known(r.connection)}</TableCell>
       <TableCell sx={{ whiteSpace: 'nowrap' }}>
+        <Button disabled={current || r.damaged} onClick={() => onAction('open')}>
+          {texts.open}
+        </Button>
         <Button disabled={current || r.damaged} onClick={() => onAction('edit')}>
           {texts.edit}
         </Button>

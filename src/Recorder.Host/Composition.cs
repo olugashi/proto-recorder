@@ -31,6 +31,10 @@ internal static class Composition
         {
             o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 
+            // A request without a required value is refused, instead of failing later.
+            o.SerializerOptions.RespectNullableAnnotations = true;
+            o.SerializerOptions.RespectRequiredConstructorParameters = true;
+
             // The content of a message can be 100 levels deep, and each level has up to three in JSON.
             o.SerializerOptions.MaxDepth = 400;
         });

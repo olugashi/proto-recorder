@@ -57,14 +57,19 @@ internal sealed partial class FieldPath
     /// <summary>
     /// Finds a mistake in a name. Inside a map and the standard Google types, the names are not known in advance.
     /// </summary>
-    public bool CanExist(IcdCatalog icd, string typeName)
+    /// <param name="typeNames">Messages of the ICD. It is enough if one of them can have the field.</param>
+    public bool CanExist(IcdCatalog icd, IReadOnlyCollection<string> typeNames) => Level switch
     {
-        if (Level is not null)
-        {
-            // The names of address parts and properties belong to the transport.
-            return MessageLevel.All.Contains(Level) && (First is not null) == (Level is MessageLevel.Address or MessageLevel.Property);
-        }
+        null => typeNames.Any(name => CanExist(icd, name)),
 
+        // The names of address parts and properties belong to the transport.
+        MessageLevel.Address => _parts.Count == 1,
+        MessageLevel.Property => _parts.Count > 0,
+        _ => MessageLevel.All.Contains(Level) && _parts.Count == 0,
+    };
+
+    private bool CanExist(IcdCatalog icd, string typeName)
+    {
         var type = icd.Types[typeName];
         IcdField? list = null;
         foreach (var part in _parts)

@@ -12,9 +12,10 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { stopRecording } from '../api/recorder';
 import type { AddressPart, Gap, Icd, RecorderStatus } from '../api/types';
-import { formatAddress, formatCount, formatDuration, formatRate, formatSeconds, formatSize, formatTime, secondsBetween } from '../model/format';
+import { formatAddress, formatCount, formatDuration, formatRate, formatSize, formatTime } from '../model/format';
 import { failureText, issueText } from '../model/issues';
 import { tableRows } from '../model/table';
+import { gapDurationText } from '../model/gap';
 import { texts } from '../texts';
 
 const shownGaps = 5;
@@ -42,12 +43,13 @@ function Figure({ label, value }: { label: string; value: string }) {
   );
 }
 
-function gapText({ from, time, lost, kind }: Gap): string {
-  const seconds = secondsBetween(from, time);
+function gapText(gap: Gap): string {
+  const { from, lost, kind } = gap;
+  const duration = gapDurationText(gap);
   return [
     formatTime(from),
     texts.gapReasons[kind],
-    seconds >= 1 ? texts.gapDuration(formatSeconds(seconds)) : '',
+    duration && texts.gapDuration(duration),
     lost > 0 ? texts.lost(lost) : '',
   ]
     .filter(Boolean)

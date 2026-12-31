@@ -20,7 +20,7 @@ public sealed class MessageFilter
         try
         {
             var root = FilterParser.Parse(text);
-            var wrong = root.Comparisons.FirstOrDefault(c => !typeNames.Any(name => c.Field.CanExist(icd, name)));
+            var wrong = root.Comparisons.FirstOrDefault(c => !c.Field.CanExist(icd, typeNames));
             return wrong is null
                 ? new MessageFilter(root)
                 : new Issue("filter-field-unknown", ("field", wrong.Field.ToString()),

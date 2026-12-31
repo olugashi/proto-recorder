@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -11,12 +12,17 @@ namespace Recorder.Storage.Sqlite;
 public sealed partial class RecordingStore : IRecordingStore
 {
     private const string Extension = ".recording";
+    private const int BusyCode = 5;
+    private const int LockedCode = 6;
     private const string Importing = ".importing";
 
     private readonly string _folder;
     private readonly TimeProvider _time;
     private readonly Lock _lock = new();
     private readonly HashSet<string> _writing = [];
+
+    /// <summary>One lock for each recording, so that a slow operation does not block the others.</summary>
+    private readonly ConcurrentDictionary<string, Lock> _locks = new();
 
     public RecordingStore(string folder, TimeProvider time)
     {
@@ -175,9 +181,9 @@ public sealed partial class RecordingStore : IRecordingStore
             return new Issue("recording-missing");
         }
 
-        lock (_lock)
+        lock (_locks.GetOrAdd(id, _ => new Lock()))
         {
-            if (_writing.Contains(id))
+            if (IsWriting(id))
             {
                 return new Issue("recording-in-use");
             }
@@ -185,6 +191,10 @@ public sealed partial class RecordingStore : IRecordingStore
             try
             {
                 return action(PathOf(id));
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode is BusyCode or LockedCode)
+            {
+                return new Issue("recording-in-use");
             }
             catch (Exception ex) when (ex is SqliteException or InvalidDataException or InvalidCastException or JsonException or ArgumentOutOfRangeException)
             {
@@ -194,6 +204,14 @@ public sealed partial class RecordingStore : IRecordingStore
             {
                 return new Issue("recording-not-stored", ("reason", ex.Message));
             }
+        }
+    }
+
+    private bool IsWriting(string id)
+    {
+        lock (_lock)
+        {
+            return _writing.Contains(id);
         }
     }
 

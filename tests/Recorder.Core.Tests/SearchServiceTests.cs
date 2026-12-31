@@ -51,6 +51,7 @@ public class SearchServiceTests
     [Theory]
     [InlineData("$modul == 'x'", "filter-field-unknown", "0")]
     [InlineData("$module.x == 'x'", "filter-field-unknown", "0")]
+    [InlineData("$address.topic.x == 'x'", "filter-field-unknown", "0")]
     [InlineData("$address == 'x'", "filter-field-unknown", "0")]
     [InlineData("$size > 1 && temprature > 5", "filter-field-unknown", "13")]
     [InlineData("$time > 'yesterday'", "filter-time-invalid", "8")]
@@ -78,6 +79,20 @@ public class SearchServiceTests
         Assert.Equal(16_667, service.Timeline(status.Id, 100).Value!.Matches.Sum());
         Assert.Equal(1, service.PositionOf(status.Id, Start.AddSeconds(2)).Value!.Index);
         Assert.Equal(16_667, service.PositionOf(status.Id, Start.AddDays(9)).Value!.Index);
+    }
+
+    [Fact]
+    public async Task A_long_condition_is_as_fast_as_a_short_one()
+    {
+        var condition = string.Join(" && ", Enumerable.Repeat("$size > 0", 200));
+        Assert.Equal(5, (await Find(Messages, condition)).Count());
+    }
+
+    [Fact]
+    public async Task Times_that_exclude_each_other_match_nothing()
+    {
+        var status = await Search(Service(Messages), "$time > '2030-01-01T00:00:03Z'", "$time < '2030-01-01T00:00:01Z'");
+        Assert.Equal((5L, 5L, 0L), (status.Total, status.Scanned, status.Matches));
     }
 
     [Fact]

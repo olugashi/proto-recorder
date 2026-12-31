@@ -43,6 +43,12 @@ export function secondsBetween(from: string, to: string): number {
 }
 
 export const formatTime = (time: string) => new Date(time).toLocaleTimeString();
+/** Local time with milliseconds, such as "07:56:57.500". */
+export function formatClock(time: string): string {
+  const at = new Date(time);
+  return `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}.${String(at.getMilliseconds()).padStart(3, '0')}`;
+}
+
 export const formatDateTime = (time: string) => new Date(time).toLocaleString();
 
 export function formatAddress({ parts }: Address, described: AddressPart[]): string {

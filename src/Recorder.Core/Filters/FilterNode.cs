@@ -31,8 +31,15 @@ internal sealed record AndNode(FilterNode Left, FilterNode Right) : FilterNode
 {
     public override IEnumerable<ComparisonNode> Comparisons => Left.Comparisons.Concat(Right.Comparisons);
 
-    public override (double From, double To) TimeRange =>
-        (Math.Max(Left.TimeRange.From, Right.TimeRange.From), Math.Min(Left.TimeRange.To, Right.TimeRange.To));
+    public override (double From, double To) TimeRange
+    {
+        get
+        {
+            // Each side only once: the work would double with every &&.
+            var (left, right) = (Left.TimeRange, Right.TimeRange);
+            return (Math.Max(left.From, right.From), Math.Min(left.To, right.To));
+        }
+    }
 
     public override bool Matches(IFilterFields message) => Left.Matches(message) && Right.Matches(message);
 }

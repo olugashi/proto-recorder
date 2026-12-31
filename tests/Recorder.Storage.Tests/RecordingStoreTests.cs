@@ -13,6 +13,13 @@ public sealed class RecordingStoreTests : IDisposable
 {
     private static readonly DateTimeOffset Start = new(2030, 1, 2, 3, 4, 5, 678, 912, TimeSpan.Zero);
 
+    private const string SentMessage =
+        """{"TypeName":"a.B","Name":"B","Module":"a","Sender":"","Receiver":"","RateHz":null,"Address":null}""";
+
+    private const string EnumField = """
+        {"Number":1,"Name":"x","Kind":15,"TypeName":"a.Missing","Repeated":false,"Map":false,"Optional":false,"OneOf":null,"Description":"","Unit":null,"Min":null,"Max":null}
+        """;
+
     private readonly string _folder = Directory.CreateTempSubdirectory("recorder-store-").FullName;
     private readonly RecordingStore _store;
 
@@ -168,6 +175,10 @@ public sealed class RecordingStoreTests : IDisposable
         { "import-damaged", "UPDATE recording SET icd = json_set(icd, '$.Types.x', json('null'))" },
         { "import-damaged", "UPDATE address SET parts = '{\"Parts\":{\"topic\":null}}'" },
         { "import-damaged", "UPDATE message SET id = 5" },
+        { "import-damaged", "INSERT INTO message SELECT 2, time - 1, type, address, hint, properties, body FROM message; UPDATE recording SET messages = 2" },
+        { "import-damaged", "UPDATE message SET properties = '{\"a\":1,\"a\":2}'" },
+        { "import-damaged", "UPDATE recording SET icd = json_set(icd, '$.Messages', json('[{0},{0}]'))".Replace("{0}", SentMessage) },
+        { "import-damaged", "UPDATE recording SET icd = json_set(icd, '$.Types.\"a.B\".Fields', json('[{0}]'))".Replace("{0}", EnumField) },
         { "import-damaged", "UPDATE type SET name = 'unknown'" },
         { "import-version-unknown", "PRAGMA user_version = 2" },
         { "import-not-a-recording", "PRAGMA application_id = 0" },

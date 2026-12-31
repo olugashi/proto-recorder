@@ -26,9 +26,10 @@ type Action = { kind: 'edit' | 'delete'; recording: Recording };
 interface Props {
   status: RecorderStatus | null;
   onRecord: () => void;
+  onOpen: (id: string) => void;
 }
 
-export function RecordingsScreen({ status, onRecord }: Props) {
+export function RecordingsScreen({ status, onRecord, onOpen }: Props) {
   const [recordings, setRecordings] = useState<Recording[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -160,7 +161,7 @@ export function RecordingsScreen({ status, onRecord }: Props) {
                     key={recording.id}
                     recording={recording}
                     current={recording.id === current}
-                    onAction={(kind) => setAction({ kind, recording })}
+                    onAction={(kind) => (kind === 'open' ? onOpen(recording.id) : setAction({ kind, recording }))}
                   />
                 ))}
               </TableBody>

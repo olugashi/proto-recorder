@@ -163,3 +163,72 @@ export interface Recording {
   problem: Issue | null;
   damaged: boolean;
 }
+
+export interface GapMark extends Gap {
+  /** The gap is behind the message with this number. Zero: before the first. */
+  afterMessage: number;
+}
+
+export interface OpenRecording {
+  recording: Recording;
+  icd: Icd;
+  /** The type names that occur. */
+  types: string[];
+  gaps: GapMark[];
+}
+
+export interface SearchStatus {
+  id: string;
+  total: number;
+  scanned: number;
+  matches: number;
+  done: boolean;
+  problem: Issue | null;
+}
+
+export interface Row {
+  index: number;
+  number: number;
+  time: string;
+  typeName: string | null;
+  address: Address;
+  hint: string | null;
+  size: number;
+  damaged: boolean;
+  unknownFields: boolean;
+  /** One for each requested column. */
+  values: unknown[];
+}
+
+export interface Rows {
+  from: number;
+  rows: Row[];
+}
+
+export interface Timeline {
+  from: string;
+  to: string;
+  all: number[];
+  matches: number[];
+}
+
+export interface MessageContent {
+  number: number;
+  time: string;
+  typeName: string | null;
+  address: Address;
+  hint: string | null;
+  size: number;
+  properties: Record<string, unknown>;
+  /** Null: not recognized. */
+  content: Record<string, unknown> | null;
+  unknown: { path: string; number: number; bytes: string }[];
+  error: { code: 'Truncated' | 'Invalid' | 'InvalidText' | 'TooDeep'; position: number } | null;
+  /** Base64, at most the first 65536 bytes. */
+  body: string;
+}
+
+export interface SavedFilter {
+  name: string;
+  conditions: string[];
+}

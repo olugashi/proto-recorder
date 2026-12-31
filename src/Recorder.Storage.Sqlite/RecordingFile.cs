@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using MessageTransport;
 using Microsoft.Data.Sqlite;
 using Recorder.Core;
@@ -106,9 +107,9 @@ internal static class RecordingFile
         if (!Texts(connection, "SELECT sql FROM sqlite_schema ORDER BY rowid").SequenceEqual(Schema) || Scalar(connection, "PRAGMA quick_check") is not "ok"
             || Scalar(connection, "SELECT count(*) FROM pragma_foreign_key_check") is not 0L
             || Scalar(connection, "SELECT count(*) FROM recording") is not 1L
-            || Scalar(connection, "SELECT count(*) FROM message WHERE json_valid(properties) = 0 OR json_type(properties) <> 'object'") is not 0L
             || Scalar(connection, $"SELECT count(*) FROM message WHERE time NOT BETWEEN 0 AND {MaxTime}") is not 0L
             || Scalar(connection, $"SELECT count(*) FROM gap WHERE time NOT BETWEEN 0 AND {MaxTime} OR start NOT BETWEEN 0 AND {MaxTime}") is not 0L
+            || Scalar(connection, "SELECT count(*) FROM message a JOIN message b ON b.id = a.id + 1 WHERE b.time < a.time") is not 0L
             || Scalar(connection, "SELECT messages = (SELECT ifnull(max(id), 0) FROM message) AND (SELECT ifnull(min(id), 1) FROM message) = 1 FROM recording") is not 1L
             || Scalar(connection, "SELECT messages = (SELECT count(*) FROM message) AND gaps = (SELECT count(*) FROM gap) FROM recording") is not 1L)
         {
@@ -119,7 +120,8 @@ internal static class RecordingFile
         {
             ReadInfo(connection, "", 0);
             var icd = ReadIcd(connection);
-            return IsComplete(icd) && Texts(connection, "SELECT name FROM type").All(name => icd.Types.ContainsKey(name)) && Texts(connection, "SELECT parts FROM address").All(text => IsComplete(ReadAddress(text))) ? null : "import-damaged";
+            return IsComplete(icd) && Texts(connection, "SELECT name FROM type").All(name => icd.Types.ContainsKey(name)) && Texts(connection, "SELECT parts FROM address").All(text => IsComplete(ReadAddress(text)))
+                && Texts(connection, "SELECT properties FROM message").All(text => ReadProperties(text) is not null) ? null : "import-damaged";
         }
         catch (Exception ex) when (ex is JsonException or ArgumentOutOfRangeException)
         {
@@ -130,23 +132,28 @@ internal static class RecordingFile
     /// <summary>The JSON reader accepts null inside a list.</summary>
     private static bool IsComplete(IcdCatalog icd) =>
         icd.Messages.All(m => m is not null && icd.Types.ContainsKey(m.TypeName) && (m.Address is null || IsComplete(m.Address)))
-        && icd.Types.Values.All(t => t is not null && t.Fields.All(f => f is not null))
+        && icd.Messages.DistinctBy(m => m.TypeName).Count() == icd.Messages.Count
+        && icd.Types.Values.All(t => t is not null && t.Fields.All(f => f is not null && IsComplete(icd, f)))
         && icd.Enums.Values.All(e => e is not null && e.Values.All(v => v is not null));
+
+    private static bool IsComplete(IcdCatalog icd, IcdField field) => field.Kind switch
+    {
+        FieldKind.Enum => field.TypeName is { } name && icd.Enums.ContainsKey(name),
+        FieldKind.Message => field.TypeName is { } name && icd.Types.ContainsKey(name),
+        _ => true,
+    };
 
     private static bool IsComplete(Address address) => address.Parts.Values.All(p => p is not null);
 
-    private static List<string> Texts(SqliteConnection connection, string sql)
+    private static IEnumerable<string> Texts(SqliteConnection connection, string sql)
     {
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         using var reader = command.ExecuteReader();
-        var texts = new List<string>();
         while (reader.Read())
         {
-            texts.Add(reader.IsDBNull(0) ? "" : reader.GetString(0));
+            yield return reader.IsDBNull(0) ? "" : reader.GetString(0);
         }
-
-        return texts;
     }
 
     public static RecordingInfo ReadInfo(SqliteConnection connection, string id, long fileSize)
@@ -173,6 +180,11 @@ internal static class RecordingFile
 
     public static Address ReadAddress(string text) =>
         JsonSerializer.Deserialize<Address>(text, Json) ?? throw new JsonException("An address is empty.");
+
+    /// <exception cref="JsonException">It is not an object, or a name occurs twice.</exception>
+    public static JsonObject ReadProperties(string text) =>
+        JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject
+        ?? throw new JsonException("The properties are not an object.");
 
     public static string ProblemText(Issue problem) => JsonSerializer.Serialize(problem, Json);
 

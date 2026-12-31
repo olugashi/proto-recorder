@@ -74,7 +74,7 @@ internal sealed class RecordingSearch
         buckets = Math.Clamp(buckets, 1, MaxBuckets);
         var from = _reader.Info.Started;
         var to = _reader.Info.Ended > from ? _reader.Info.Ended : from.AddMilliseconds(1);
-        var inner = _reader.FirstAt([.. Enumerable.Range(1, buckets - 1).Select(i => from + ((to - from) * i / buckets))]);
+        var inner = _reader.FirstAt([.. Enumerable.Range(1, buckets - 1).Select(i => from + ((to - from) * ((double)i / buckets)))]);
         long[] limits = [1, .. inner, Total + 1];
         return new Timeline(from, to, Differences(limits), Differences([.. limits.Select(IndexOf)]));
     }
@@ -138,7 +138,9 @@ internal sealed class RecordingSearch
         var from = _filters.Max(f => f.TimeRange.From);
         var to = _filters.Min(f => f.TimeRange.To);
         var limits = _reader.FirstAt([TimeOf(from), TimeOf(to + 1)]);
-        return (limits[0], limits[1]);
+        
+        // The conditions can exclude each other.
+        return (limits[0], Math.Max(limits[0], limits[1]));
     }
 
     private static IEnumerable<long> Blocks(long first, long end)
@@ -157,6 +159,7 @@ internal sealed class RecordingSearch
 
     private bool IsMatch(StoredMessage stored)
     {
+        _stop.Token.ThrowIfCancellationRequested();
         var message = Filtered(stored);
         return _filters.All(f => f.Matches(message));
     }

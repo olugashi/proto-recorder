@@ -27,7 +27,7 @@ public sealed class SearchService(IRecordingStore store, IMessageCodec codec)
         var filters = new List<MessageFilter>();
         foreach (var condition in conditions)
         {
-            var filter = Filter(reader, condition);
+            var filter = Filter(reader, condition ?? "");
             if (filter.Issue is { } issue)
             {
                 var index = filters.Count.ToString(CultureInfo.InvariantCulture);
@@ -124,6 +124,11 @@ public sealed class SearchService(IRecordingStore store, IMessageCodec codec)
         catch (IOException ex)
         {
             return new Issue("recording-damaged", ("reason", ex.Message));
+        }
+        catch (Exception ex)
+        {
+            // An imported recording can be wrong in a way that the import does not check.
+            return new Issue("search-failed", ("reason", ex.Message));
         }
     }
 }

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using MessageTransport;
 using Microsoft.Data.Sqlite;
 using Recorder.Core.Icd;
@@ -120,7 +119,7 @@ internal sealed class RecordingReader : IRecordingReader
         new RecordedMessage(RecordingFile.Time(row.GetInt64(1)), row.IsDBNull(2) ? null : _types[row.GetInt64(2)], new TransportMessage(
             _addresses[row.GetInt64(3)],
             row.IsDBNull(4) ? null : row.GetString(4),
-            row.IsDBNull(6) ? [] : JsonNode.Parse(row.GetString(6))!.AsObject(),
+            row.IsDBNull(6) ? [] : RecordingFile.ReadProperties(row.GetString(6)),
             row.IsDBNull(7) ? ReadOnlyMemory<byte>.Empty : row.GetFieldValue<byte[]>(7))),
         row.GetInt32(5)));
 }

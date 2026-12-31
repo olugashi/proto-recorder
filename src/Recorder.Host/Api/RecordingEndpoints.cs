@@ -29,15 +29,21 @@ internal static class RecordingEndpoints
             : Answers.Of(MessageFilter.Create(request.Text, catalog, [request.TypeName]).Issue));
 
         app.MapGet("/api/recordings", (IRecordingStore store) => store.List());
-        app.MapPatch("/api/recordings/{id}", (string id, DescriptionRequest request, IRecordingStore store) =>
-            Answers.Of(store.Update(id, request.Name, request.Description)));
+
+        // These need the file for themselves. The UI starts a search again if it needs one.
+        app.MapPatch("/api/recordings/{id}", async (string id, DescriptionRequest request, IRecordingStore store, SearchService searches) =>
+        {
+            await searches.StopAllAsync(id);
+            return Answers.Of(store.Update(id, request.Name, request.Description));
+        });
         app.MapDelete("/api/recordings/{id}", async (string id, IRecordingStore store, SearchService searches) =>
         {
             await searches.StopAllAsync(id);
             return Answers.Of(store.Delete(id));
         });
-        app.MapGet("/api/recordings/{id}/file", (string id, IRecordingStore store) =>
+        app.MapGet("/api/recordings/{id}/file", async (string id, IRecordingStore store, SearchService searches) =>
         {
+            await searches.StopAllAsync(id);
             var file = store.Export(id);
             return file.Issue is { } issue ? Answers.Of(issue) : Results.Stream(file.Value!, "application/octet-stream", id + ".recording");
         });

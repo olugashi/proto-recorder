@@ -70,9 +70,9 @@ A user who has never seen the program finds a message without help: open the rec
 
 - **Top:** a button back to "Recordings", the name of the recording, its ICD with version, start, duration, and the marks of the table of recordings.
 - **Filter bar:** three buttons "Message", "Time" and "Value", then "More" and the chips, and "Clear all" if there is a chip. Right: "{matches} of {total} messages". While the search runs: a progress line and "so far".
-- **Time line,** 72 px: a bar for each bucket, all messages in a pale colour and the matches in front of it in the main colour. Gaps are marked in the warning colour with their text as tooltip. Dragging selects a time and adds the conditions `$time >= …` and `$time <= …` as one chip "Time: … – …", which replaces an earlier one. A click without dragging scrolls the table to that time. The time line has a text alternative with the range and the counts, and the same is possible in "Add filter" with inputs for from and to.
+- **Time line,** 72 px with five times below it: a bar for each bucket, all messages in a pale colour and the matches in front of it in the main colour. Gaps are marked in the warning colour with their text as tooltip. Dragging selects a time and adds the conditions `$time >= …` and `$time <= …` as one chip "Time: … – …", which replaces an earlier one. A click without dragging scrolls the table to that time. The time line has a text alternative with the range and the counts, and the same is possible with the button "Time".
 - **Table,** the rest of the height: time with milliseconds in local time, message (not recognized: the hint or "Not in the ICD"), sender → receiver, and the chosen columns. Number and size can be added as columns. A marked line between two rows says "Gap: {reason}, {duration}". A damaged message has the mark "Damaged".
-- **Right, 420 px,** resizable is not needed: the selected message, with its fields. "Properties" and "Bytes" are tabs behind it. While nothing is selected, the first message is selected.
+- **Right, 420 px:** the selected message, with its fields. "Properties" and "Bytes" are tabs behind it. While nothing is selected, the first message is selected.
 
 ## Filter bar
 

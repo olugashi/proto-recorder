@@ -44,6 +44,9 @@ public class SearchApiTests
         Assert.Equal(("filter-field-unknown", "1", "0"),
             ((string)wrong["code"]!, (string)wrong["parameters"]!["condition"]!, (string)wrong["parameters"]!["position"]!));
 
+        Assert.Equal(HttpStatusCode.BadRequest, (await host.Client.PostAsJsonAsync(url + "/searches", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await host.Client.PutAsJsonAsync("/api/filters", new { name = "x" })).StatusCode);
+
         Assert.Equal(HttpStatusCode.NoContent, (await host.Client.DeleteAsync(searchUrl)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await host.Client.GetAsync(searchUrl)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await host.Client.DeleteAsync(url)).StatusCode);

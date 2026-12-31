@@ -8,6 +8,8 @@ import { Centered } from './components/Centered';
 import { ConnectionsDialog } from './components/ConnectionsDialog';
 import { Header } from './components/Header';
 import { IcdScreen } from './components/IcdScreen';
+import { InvestigateScreen } from './components/investigate/InvestigateScreen';
+import { useInvestigations } from './components/investigate/useInvestigations';
 import { IdentityDialog, TrustDialog } from './components/LoadDialogs';
 import { RecordingsScreen } from './components/RecordingsScreen';
 import { RecordScreen } from './components/RecordScreen';
@@ -22,7 +24,8 @@ import { texts } from './texts';
 
 export function App() {
   const { icd, known, busy, failure, question, choose, upload, closeFailure, closeQuestion } = useIcd();
-  const [screen, setScreen] = useScreen();
+  const { screen, recordingId, setScreen, openRecording } = useScreen();
+  const investigations = useInvestigations();
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const view = useListView();
@@ -95,8 +98,16 @@ export function App() {
             onStatus={recorder.update}
             onShowRecordings={() => setScreen('recordings')}
           />
+        ) : recordingId !== null ? (
+          <InvestigateScreen
+            key={recordingId}
+            id={recordingId}
+            investigation={investigations.of(recordingId)}
+            onChange={(change) => investigations.change(recordingId, change)}
+            onBack={() => setScreen('recordings')}
+          />
         ) : screen === 'recordings' ? (
-          <RecordingsScreen status={recorder.status} onRecord={() => setScreen('record')} />
+          <RecordingsScreen status={recorder.status} onRecord={() => setScreen('record')} onOpen={openRecording} />
         ) : (
           <IcdScreen
             icd={icd}
