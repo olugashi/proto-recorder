@@ -16,6 +16,9 @@ public interface IRecordingStore
     /// <exception cref="IOException">The recording cannot be created.</exception>
     IRecordingWriter Create(NewRecording recording);
 
+    /// <summary>Opens a recording to read it. It can be deleted while a reader exists.</summary>
+    Outcome<IRecordingReader> Open(string id);
+
     Issue? Update(string id, string name, string description);
 
     Issue? Delete(string id);

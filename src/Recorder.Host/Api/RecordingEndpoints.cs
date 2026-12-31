@@ -4,6 +4,7 @@ using Recorder.Core.Filters;
 using Recorder.Core.Icd;
 using Recorder.Core.Ports;
 using Recorder.Core.Recording;
+using Recorder.Core.Search;
 
 namespace Recorder.Host.Api;
 
@@ -25,12 +26,16 @@ internal static class RecordingEndpoints
         app.MapPost("/api/filters/check", (FilterRequest request, CurrentIcd icd) =>
             icd.Catalog is not { } catalog ? Answers.Of(new Issue("icd-missing"))
             : !catalog.Types.ContainsKey(request.TypeName) ? Answers.Of(new Issue("plan-message-missing", ("message", request.TypeName)))
-            : Answers.Of(ContentFilter.Create(request.Text, catalog, request.TypeName).Issue));
+            : Answers.Of(MessageFilter.Create(request.Text, catalog, [request.TypeName]).Issue));
 
         app.MapGet("/api/recordings", (IRecordingStore store) => store.List());
         app.MapPatch("/api/recordings/{id}", (string id, DescriptionRequest request, IRecordingStore store) =>
             Answers.Of(store.Update(id, request.Name, request.Description)));
-        app.MapDelete("/api/recordings/{id}", (string id, IRecordingStore store) => Answers.Of(store.Delete(id)));
+        app.MapDelete("/api/recordings/{id}", async (string id, IRecordingStore store, SearchService searches) =>
+        {
+            await searches.StopAllAsync(id);
+            return Answers.Of(store.Delete(id));
+        });
         app.MapGet("/api/recordings/{id}/file", (string id, IRecordingStore store) =>
         {
             var file = store.Export(id);

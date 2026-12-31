@@ -2,6 +2,7 @@ using System.Text.Json;
 using Recorder.Core.Connections;
 using Recorder.Core.Ports;
 using Recorder.Core.Recording;
+using Recorder.Core.Search;
 
 namespace Recorder.Host.Files;
 
@@ -18,6 +19,7 @@ internal sealed class SettingsFiles : ISettingsStore
     private readonly ILogger<SettingsFiles> _logger;
     private volatile IReadOnlyList<Connection> _connections;
     private volatile IReadOnlyList<SavedPlan> _plans;
+    private volatile IReadOnlyList<SavedFilter> _filters;
     private volatile IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> _secrets;
 
     public SettingsFiles(string folder, ILogger<SettingsFiles> logger)
@@ -25,12 +27,15 @@ internal sealed class SettingsFiles : ISettingsStore
         (_folder, _logger) = (folder, logger);
         _connections = Read<List<Connection>>("connections.json") ?? [];
         _plans = Read<List<SavedPlan>>("plans.json") ?? [];
+        _filters = Read<List<SavedFilter>>("filters.json") ?? [];
         _secrets = Read<Dictionary<string, IReadOnlyDictionary<string, string>>>("passwords.json") ?? [];
     }
 
     public IReadOnlyList<Connection> Connections => _connections;
 
     public IReadOnlyList<SavedPlan> Plans => _plans;
+
+    public IReadOnlyList<SavedFilter> Filters => _filters;
 
     public IReadOnlyDictionary<string, string> SecretsOf(string connectionId) =>
         _secrets.GetValueOrDefault(connectionId) ?? new Dictionary<string, string>();
@@ -49,6 +54,12 @@ internal sealed class SettingsFiles : ISettingsStore
     {
         Write("plans.json", plans);
         _plans = plans;
+    }
+
+    public void WriteFilters(IReadOnlyList<SavedFilter> filters)
+    {
+        Write("filters.json", filters);
+        _filters = filters;
     }
 
     private T? Read<T>(string name)

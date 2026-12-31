@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Recorder.Core;
@@ -50,6 +51,18 @@ public sealed partial class RecordingStore : IRecordingStore
             throw ex is SqliteException ? new IOException(ex.Message, ex) : ex;
         }
     }
+
+    public Outcome<IRecordingReader> Open(string id) => Use<IRecordingReader>(id, path =>
+    {
+        try
+        {
+            return new RecordingReader(path, id);
+        }
+        catch (IOException ex)
+        {
+            throw new InvalidDataException(ex.Message, ex);
+        }
+    });
 
     public Issue? Update(string id, string name, string description)
     {
@@ -143,7 +156,7 @@ public sealed partial class RecordingStore : IRecordingStore
             using var connection = RecordingFile.Open(path, SqliteOpenMode.ReadWrite);
             return RecordingFile.ReadInfo(connection, id, SizeOf(path));
         }
-        catch (Exception ex) when (ex is SqliteException or InvalidDataException or InvalidCastException or System.Text.Json.JsonException
+        catch (Exception ex) when (ex is SqliteException or InvalidDataException or InvalidCastException or JsonException
             or ArgumentOutOfRangeException)
         {
             var file = new FileInfo(path);
@@ -173,7 +186,7 @@ public sealed partial class RecordingStore : IRecordingStore
             {
                 return action(PathOf(id));
             }
-            catch (SqliteException ex)
+            catch (Exception ex) when (ex is SqliteException or InvalidDataException or InvalidCastException or JsonException or ArgumentOutOfRangeException)
             {
                 return new Issue("recording-damaged", ("reason", ex.Message));
             }

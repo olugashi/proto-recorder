@@ -22,7 +22,10 @@ public sealed record Outcome<T>
 
     public Issue? Issue { get; }
 
-    public static implicit operator Outcome<T>(T value) => new(value, null);
+    /// <summary>For a value that is known by its interface, which C# does not convert.</summary>
+    public static Outcome<T> Of(T value) => new(value, null);
+
+    public static implicit operator Outcome<T>(T value) => Of(value);
 
     public static implicit operator Outcome<T>(Issue issue) => new(null, issue);
 }

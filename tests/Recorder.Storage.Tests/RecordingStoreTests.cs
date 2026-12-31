@@ -43,6 +43,44 @@ public sealed class RecordingStoreTests : IDisposable
         Assert.Equal([$"{info.Id}.recording"], Directory.GetFiles(_folder).Select(Path.GetFileName));
     }
 
+    /// <summary>REC-020.</summary>
+    [Fact]
+    public void A_recording_is_read()
+    {
+        string id;
+        using (var writer = Create())
+        {
+            id = writer.Id;
+            Assert.Equal("recording-in-use", _store.Open(id).Issue!.Code);
+            writer.Append([Message(0, "a.B", [1, 2]), Message(2, null, []), new RecordedGap(Start.AddSeconds(3), Start.AddSeconds(2), GapKind.Overload, 7, "slow")]);
+            writer.Append([Message(4, "a.B", [3])]);
+            writer.Complete(Start.AddSeconds(9), null);
+        }
+
+        var reader = _store.Open(id).Value!;
+        Assert.Equal((id, 3L, "Icd", "a.B"), (reader.Info.Id, reader.Info.Messages, reader.Icd.Name, reader.Types.Single()));
+        Assert.Equal([new StoredGap(2, new RecordedGap(Start.AddSeconds(3), Start.AddSeconds(2), GapKind.Overload, 7, "slow"))], reader.Gaps(5));
+        Assert.Empty(reader.Gaps(0));
+
+        var first = reader.Read(1, 1, MessageParts.All).Single();
+        var expected = Message(0, "a.B", [1, 2]);
+        Assert.Equal((1L, expected.Time, "a.B", expected.Message.Address, "h", 2),
+            (first.Number, first.Recorded.Time, first.Recorded.TypeName, first.Recorded.Message.Address, first.Recorded.Message.TypeHint, first.Size));
+        Assert.Equal([1, 2], first.Recorded.Message.Body.ToArray());
+        Assert.Equal(expected.Message.Properties.ToJsonString(), first.Recorded.Message.Properties.ToJsonString());
+
+        var small = reader.Read(1, 100, MessageParts.None).ToList();
+        Assert.Equal([2, 0, 1], small.Select(m => m.Size));
+        Assert.All(small, m => Assert.True(m.Recorded.Message is { Body.IsEmpty: true, Properties.Count: 0 }));
+        Assert.Equal([3L, 1L], reader.Read([3, 9, 1], MessageParts.Body).Select(m => m.Number));
+        Assert.Equal([1L, 1, 2, 2, 3, 4], reader.FirstAt([DateTimeOffset.MinValue, Start, Start.AddSeconds(1), Start.AddSeconds(2), Start.AddSeconds(3), Start.AddSeconds(5)]));
+
+        // Nothing is open between the calls.
+        Assert.Null(_store.Delete(id));
+        Assert.Throws<IOException>(() => reader.Read(1, 1, MessageParts.None).ToList());
+        Assert.Equal("recording-missing", _store.Open(id).Issue!.Code);
+    }
+
     [Fact]
     public void A_problem_is_stored()
     {
@@ -129,6 +167,8 @@ public sealed class RecordingStoreTests : IDisposable
         { "import-damaged", "UPDATE recording SET icd = json_set(icd, '$.Messages[0]', json('null'))" },
         { "import-damaged", "UPDATE recording SET icd = json_set(icd, '$.Types.x', json('null'))" },
         { "import-damaged", "UPDATE address SET parts = '{\"Parts\":{\"topic\":null}}'" },
+        { "import-damaged", "UPDATE message SET id = 5" },
+        { "import-damaged", "UPDATE type SET name = 'unknown'" },
         { "import-version-unknown", "PRAGMA user_version = 2" },
         { "import-not-a-recording", "PRAGMA application_id = 0" },
     };
@@ -196,7 +236,7 @@ public sealed class RecordingStoreTests : IDisposable
         new TransportMessage(new Address(new Dictionary<string, string> { ["topic"] = "x" }), "h", new JsonObject { ["id"] = second }, body));
 
     private IRecordingWriter Create() => _store.Create(new NewRecording("Name", "Connection", "memory", Start,
-        new IcdCatalog("Icd", "1.0.0", [], new Dictionary<string, IcdType>(), new Dictionary<string, IcdEnum>())));
+        new IcdCatalog("Icd", "1.0.0", [], new Dictionary<string, IcdType> { ["a.B"] = new("a.B", "", []) }, new Dictionary<string, IcdEnum>())));
 
     private string Complete()
     {

@@ -5,6 +5,7 @@ using Recorder.Core.Connections;
 using Recorder.Core.Icd;
 using Recorder.Core.Ports;
 using Recorder.Core.Recording;
+using Recorder.Core.Search;
 using Recorder.Host.Files;
 using Recorder.Icd;
 using Recorder.Storage.Sqlite;
@@ -26,7 +27,13 @@ internal static class Composition
         }
 
         builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = MaxUploadBytes);
-        builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        builder.Services.ConfigureHttpJsonOptions(o =>
+        {
+            o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+
+            // The content of a message can be 100 levels deep, and each level has up to three in JSON.
+            o.SerializerOptions.MaxDepth = 400;
+        });
 
         var data = builder.Configuration["DataFolder"]
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "proto-recorder");
@@ -39,6 +46,8 @@ internal static class Composition
         builder.Services.AddSingleton<ConnectionService>();
         builder.Services.AddSingleton<PlanService>();
         builder.Services.AddSingleton<RecordingService>();
+        builder.Services.AddSingleton<SearchService>();
+        builder.Services.AddSingleton<FilterService>();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(RecordingLimits.Default);
 

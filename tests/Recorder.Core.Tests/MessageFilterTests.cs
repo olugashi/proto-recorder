@@ -4,7 +4,7 @@ using Recorder.Core.Filters;
 namespace Recorder.Core.Tests;
 
 /// <summary>REC-013. The user knows the filters of proto-monitor, so the results must be the same.</summary>
-public class ContentFilterTests
+public class MessageFilterTests
 {
     private static readonly JsonNode Expected =
         JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Expected", "filters-of-proto-monitor.json")))!;
@@ -21,7 +21,7 @@ public class ContentFilterTests
             for (var i = 0; i < operators.Count; i++)
             {
                 var text = $"{field} {operators[i]} {value}";
-                if (FilterParser.Parse(text).Matches(Expected["content"]!) != (results[i] == '1'))
+                if (FilterParser.Parse(text).Matches(new ContentOnly(Expected["content"]!)) != (results[i] == '1'))
                 {
                     different.Add(text);
                 }
@@ -46,7 +46,7 @@ public class ContentFilterTests
         var content = new JsonObject { ["temperature"] = 200, ["mode"] = "BAKE", ["zero"] = 0 };
         foreach (var logic in Expected["logic"]!.AsArray())
         {
-            Assert.Equal(((string)logic![0]!, (bool)logic[1]!), ((string)logic[0]!, FilterParser.Parse((string)logic[0]!).Matches(content)));
+            Assert.Equal(((string)logic![0]!, (bool)logic[1]!), ((string)logic[0]!, FilterParser.Parse((string)logic[0]!).Matches(new ContentOnly(content))));
         }
     }
 
@@ -95,7 +95,7 @@ public class ContentFilterTests
         Assert.Equal("too-long", Create(new string(' ', 20_000))!.Parameters["problem"]);
     }
 
-    private static Issue? Create(string text) => ContentFilter.Create(text, TestIcd.WithFields(), "oven.v1.Reading").Issue;
+    private static Issue? Create(string text) => MessageFilter.Create(text, TestIcd.WithFields(), ["oven.v1.Reading"]).Issue;
 
     private static bool IsValid(string text)
     {
@@ -108,5 +108,10 @@ public class ContentFilterTests
         {
             return false;
         }
+    }
+
+    private sealed class ContentOnly(JsonNode content) : IFilterFields
+    {
+        public bool TryGet(FieldPath path, out JsonNode? value) => path.TryGet(content, out value);
     }
 }

@@ -103,23 +103,13 @@ internal static class RecordingFile
         }
 
         // Exactly our tables: no trigger or view, which could contain other statements.
-        var statements = new List<string>();
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "SELECT sql FROM sqlite_schema ORDER BY rowid";
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                statements.Add(reader.IsDBNull(0) ? "" : reader.GetString(0));
-            }
-        }
-
-        if (!statements.SequenceEqual(Schema) || Scalar(connection, "PRAGMA quick_check") is not "ok"
+        if (!Texts(connection, "SELECT sql FROM sqlite_schema ORDER BY rowid").SequenceEqual(Schema) || Scalar(connection, "PRAGMA quick_check") is not "ok"
             || Scalar(connection, "SELECT count(*) FROM pragma_foreign_key_check") is not 0L
             || Scalar(connection, "SELECT count(*) FROM recording") is not 1L
             || Scalar(connection, "SELECT count(*) FROM message WHERE json_valid(properties) = 0 OR json_type(properties) <> 'object'") is not 0L
             || Scalar(connection, $"SELECT count(*) FROM message WHERE time NOT BETWEEN 0 AND {MaxTime}") is not 0L
             || Scalar(connection, $"SELECT count(*) FROM gap WHERE time NOT BETWEEN 0 AND {MaxTime} OR start NOT BETWEEN 0 AND {MaxTime}") is not 0L
+            || Scalar(connection, "SELECT messages = (SELECT ifnull(max(id), 0) FROM message) AND (SELECT ifnull(min(id), 1) FROM message) = 1 FROM recording") is not 1L
             || Scalar(connection, "SELECT messages = (SELECT count(*) FROM message) AND gaps = (SELECT count(*) FROM gap) FROM recording") is not 1L)
         {
             return "import-damaged";
@@ -128,8 +118,8 @@ internal static class RecordingFile
         try
         {
             ReadInfo(connection, "", 0);
-            var icd = JsonSerializer.Deserialize<IcdCatalog>((string)Scalar(connection, "SELECT icd FROM recording")!, Json);
-            return icd is not null && IsComplete(icd) && Addresses(connection).All(IsComplete) ? null : "import-damaged";
+            var icd = ReadIcd(connection);
+            return IsComplete(icd) && Texts(connection, "SELECT name FROM type").All(name => icd.Types.ContainsKey(name)) && Texts(connection, "SELECT parts FROM address").All(text => IsComplete(ReadAddress(text))) ? null : "import-damaged";
         }
         catch (Exception ex) when (ex is JsonException or ArgumentOutOfRangeException)
         {
@@ -143,17 +133,20 @@ internal static class RecordingFile
         && icd.Types.Values.All(t => t is not null && t.Fields.All(f => f is not null))
         && icd.Enums.Values.All(e => e is not null && e.Values.All(v => v is not null));
 
-    private static bool IsComplete(Address? address) => address is not null && address.Parts.Values.All(p => p is not null);
+    private static bool IsComplete(Address address) => address.Parts.Values.All(p => p is not null);
 
-    private static IEnumerable<Address?> Addresses(SqliteConnection connection)
+    private static List<string> Texts(SqliteConnection connection, string sql)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT parts FROM address";
+        command.CommandText = sql;
         using var reader = command.ExecuteReader();
+        var texts = new List<string>();
         while (reader.Read())
         {
-            yield return JsonSerializer.Deserialize<Address>(reader.GetString(0), Json);
+            texts.Add(reader.IsDBNull(0) ? "" : reader.GetString(0));
         }
+
+        return texts;
     }
 
     public static RecordingInfo ReadInfo(SqliteConnection connection, string id, long fileSize)
@@ -174,6 +167,12 @@ internal static class RecordingFile
             reader.GetInt64(9), fileSize, reader.GetInt64(10) != 0,
             reader.IsDBNull(11) ? null : JsonSerializer.Deserialize<Issue>(reader.GetString(11), Json), false);
     }
+
+    public static IcdCatalog ReadIcd(SqliteConnection connection) =>
+        JsonSerializer.Deserialize<IcdCatalog>((string)Scalar(connection, "SELECT icd FROM recording")!, Json) ?? throw new JsonException("The ICD is empty.");
+
+    public static Address ReadAddress(string text) =>
+        JsonSerializer.Deserialize<Address>(text, Json) ?? throw new JsonException("An address is empty.");
 
     public static string ProblemText(Issue problem) => JsonSerializer.Serialize(problem, Json);
 
@@ -200,7 +199,7 @@ internal static class RecordingFile
 
     public static long Microseconds(DateTimeOffset time) => (time - DateTimeOffset.UnixEpoch).Ticks / TimeSpan.TicksPerMicrosecond;
 
-    private static DateTimeOffset Time(long microseconds) => DateTimeOffset.UnixEpoch.AddTicks(microseconds * TimeSpan.TicksPerMicrosecond);
+    public static DateTimeOffset Time(long microseconds) => DateTimeOffset.UnixEpoch.AddTicks(microseconds * TimeSpan.TicksPerMicrosecond);
 
     private static object? Scalar(SqliteConnection connection, string sql)
     {

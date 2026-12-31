@@ -11,7 +11,7 @@ internal static class Answers
     public static IResult Of(Issue? issue) => issue switch
     {
         null => Results.NoContent(),
-        { Code: "connection-missing" or "recording-missing" } => Results.Json(issue, statusCode: StatusCodes.Status404NotFound),
+        { Code: "connection-missing" or "recording-missing" or "search-missing" or "message-missing" } => Results.Json(issue, statusCode: StatusCodes.Status404NotFound),
         { Code: "icd-in-use" or "recording-running" or "recording-in-use" } => Results.Json(issue, statusCode: StatusCodes.Status409Conflict),
         _ => Results.Json(issue, statusCode: StatusCodes.Status422UnprocessableEntity),
     };

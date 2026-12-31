@@ -1,12 +1,22 @@
 // Measures REC-012 with the running program and a broker at localhost:5672 (guest).
 // dotnet run -c Release --project tests/Load -- <address of the program> <messages per second> <seconds> [bytes]
 // The program must have an ICD. Its data folder should be an empty one: --DataFolder <folder>
+//
+// Creates a recording with many messages, for REC-020:
+// dotnet run -c Release --project tests/Load -- generate <data folder> <file of the ICD> <messages>
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using MessageTransport;
 using MessageTransport.RabbitMq;
 using RabbitMQ.Client;
+using Recorder.Load;
+
+if (args[0] == "generate")
+{
+    Generator.Run(args[1], args[2], int.Parse(args[3]));
+    return 0;
+}
 
 var (url, rate, seconds, size) = (args[0], int.Parse(args[1]), int.Parse(args[2]), args.Length > 3 ? int.Parse(args[3]) : 1024);
 using var client = new HttpClient { BaseAddress = new Uri(url), Timeout = TimeSpan.FromMinutes(2) };

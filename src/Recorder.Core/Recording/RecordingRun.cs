@@ -179,7 +179,7 @@ internal sealed class RecordingRun
 
     private async Task AddAsync(MessageReceived received, CancellationToken ct)
     {
-        var selection = _selector.Select(received.Message, out var typeName);
+        var selection = _selector.Select(received.Time, received.Message, out var typeName);
         if (selection == Selection.Rejected)
         {
             _counters.Rejected(typeName);

@@ -11,6 +11,7 @@ app.UseStaticFiles();
 app.MapIcdEndpoints();
 app.MapConnectionEndpoints();
 app.MapRecordingEndpoints();
+app.MapSearchEndpoints();
 app.Run();
 
 /// <summary>Visible for the integration tests.</summary>

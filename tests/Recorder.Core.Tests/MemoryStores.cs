@@ -2,6 +2,7 @@ using Recorder.Core.Connections;
 using Recorder.Core.Icd;
 using Recorder.Core.Ports;
 using Recorder.Core.Recording;
+using Recorder.Core.Search;
 
 namespace Recorder.Core.Tests;
 
@@ -14,6 +15,8 @@ internal sealed class MemorySettings : ISettingsStore
 
     public IReadOnlyList<SavedPlan> Plans { get; private set; } = [];
 
+    public IReadOnlyList<SavedFilter> Filters { get; private set; } = [];
+
     public IReadOnlyDictionary<string, string> SecretsOf(string connectionId) =>
         _secrets.GetValueOrDefault(connectionId) ?? new Dictionary<string, string>();
 
@@ -22,6 +25,8 @@ internal sealed class MemorySettings : ISettingsStore
         (Connections, _secrets) = (connections, secrets);
 
     public void WritePlans(IReadOnlyList<SavedPlan> plans) => Plans = plans;
+
+    public void WriteFilters(IReadOnlyList<SavedFilter> filters) => Filters = filters;
 }
 
 internal sealed class MemoryCatalog(IcdCatalog? icd) : ICatalogStore
@@ -92,6 +97,8 @@ internal sealed class MemoryRecordings : IRecordingStore, IRecordingWriter
     public Issue? Update(string id, string name, string description) => throw new NotSupportedException();
 
     public Issue? Delete(string id) => throw new NotSupportedException();
+
+    public Outcome<IRecordingReader> Open(string id) => throw new NotSupportedException();
 
     public Outcome<Stream> Export(string id) => throw new NotSupportedException();
 

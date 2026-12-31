@@ -16,6 +16,7 @@ ICD and connections are in the header, because every screen depends on them.
 
 ## Principles
 
+0. **Simple first.** A person who opens the program for the first time completes the main task of a screen without help. Only what this task needs is visible. Everything else is one click away. If two designs work, the one with fewer elements is chosen.
 1. **One filter bar.** It looks and works the same on every screen. Each level is a removable chip.
 2. **Click to filter.** A value in the table or in the details can become a filter.
 3. **Recording and sending never look alike.** Sending always shows the name of the connection.

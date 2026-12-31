@@ -2,33 +2,46 @@ using System.Text.Json.Nodes;
 
 namespace Recorder.Core.Filters;
 
+/// <summary>Where a filter finds its values.</summary>
+internal interface IFilterFields
+{
+    /// <summary>Returns false if there is no such value. A found value can be null.</summary>
+    bool TryGet(FieldPath path, out JsonNode? value);
+}
+
 /// <summary>A part of a filter.</summary>
 internal abstract record FilterNode
 {
-    public abstract bool Matches(JsonNode content);
+    public abstract bool Matches(IFilterFields message);
 
     public abstract IEnumerable<ComparisonNode> Comparisons { get; }
+
+    /// <summary>All matches are between these times, in microseconds since 1970.</summary>
+    public virtual (double From, double To) TimeRange => (double.NegativeInfinity, double.PositiveInfinity);
 }
 
 internal sealed record OrNode(FilterNode Left, FilterNode Right) : FilterNode
 {
     public override IEnumerable<ComparisonNode> Comparisons => Left.Comparisons.Concat(Right.Comparisons);
 
-    public override bool Matches(JsonNode content) => Left.Matches(content) || Right.Matches(content);
+    public override bool Matches(IFilterFields message) => Left.Matches(message) || Right.Matches(message);
 }
 
 internal sealed record AndNode(FilterNode Left, FilterNode Right) : FilterNode
 {
     public override IEnumerable<ComparisonNode> Comparisons => Left.Comparisons.Concat(Right.Comparisons);
 
-    public override bool Matches(JsonNode content) => Left.Matches(content) && Right.Matches(content);
+    public override (double From, double To) TimeRange =>
+        (Math.Max(Left.TimeRange.From, Right.TimeRange.From), Math.Min(Left.TimeRange.To, Right.TimeRange.To));
+
+    public override bool Matches(IFilterFields message) => Left.Matches(message) && Right.Matches(message);
 }
 
 internal sealed record NotNode(FilterNode Inner) : FilterNode
 {
     public override IEnumerable<ComparisonNode> Comparisons => Inner.Comparisons;
 
-    public override bool Matches(JsonNode content) => !Inner.Matches(content);
+    public override bool Matches(IFilterFields message) => !Inner.Matches(message);
 }
 
 /// <param name="Position">Index of the field in the text.</param>
@@ -37,9 +50,17 @@ internal sealed record ComparisonNode(FieldPath Field, int Position, string Oper
 {
     public override IEnumerable<ComparisonNode> Comparisons => [this];
 
-    public override bool Matches(JsonNode content)
+    public override (double From, double To) TimeRange => (Field.Level, Operator, Value) switch
     {
-        var actual = Field.TryGet(content, out var node) ? LooseValue.Of(node) : LooseValue.Missing;
+        (MessageLevel.Time, ">" or ">=", double time) => (time, double.PositiveInfinity),
+        (MessageLevel.Time, "<" or "<=", double time) => (double.NegativeInfinity, time),
+        (MessageLevel.Time, "==", double time) => (time, time),
+        _ => base.TimeRange,
+    };
+
+    public override bool Matches(IFilterFields message)
+    {
+        var actual = message.TryGet(Field, out var node) ? LooseValue.Of(node) : LooseValue.Missing;
         var expected = Value switch
         {
             double number => LooseValue.Of(number),

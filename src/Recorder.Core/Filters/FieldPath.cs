@@ -11,14 +11,24 @@ internal sealed partial class FieldPath
     /// <summary>A name, or an index as an <see cref="int"/>.</summary>
     private readonly IReadOnlyList<object> _parts;
 
-    private FieldPath(IReadOnlyList<object> parts) => _parts = parts;
+    private FieldPath(string? level, IReadOnlyList<object> parts) => (Level, _parts) = (level, parts);
 
-    public static FieldPath Parse(string text) => new([.. PartPattern().Matches(text).Select(m =>
-        m.Groups[1].Success && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
-            ? (object)index
-            : m.Groups[2].Value)]);
+    /// <summary>One of <see cref="MessageLevel"/>, or null for a field of the content.</summary>
+    public string? Level { get; }
 
-    /// <summary>Returns false if the content does not have the value. A found value can be null.</summary>
+    /// <summary>The first name after the level, or null.</summary>
+    public string? First => _parts.FirstOrDefault()?.ToString();
+
+    public static FieldPath Parse(string text)
+    {
+        var parts = PartPattern().Matches(text).Select(m =>
+            m.Groups[1].Success && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? (object)index
+            : m.Groups[2].Success ? m.Groups[2].Value
+            : m.Groups[3].Value).ToList();
+        return text.StartsWith('$') ? new FieldPath((string)parts[0], parts[1..]) : new FieldPath(null, parts);
+    }
+
+    /// <summary>Follows the parts after the level. Returns false if the content does not have the value. A found value can be null.</summary>
     public bool TryGet(JsonNode content, out JsonNode? value)
     {
         value = content;
@@ -49,6 +59,12 @@ internal sealed partial class FieldPath
     /// </summary>
     public bool CanExist(IcdCatalog icd, string typeName)
     {
+        if (Level is not null)
+        {
+            // The names of address parts and properties belong to the transport.
+            return MessageLevel.All.Contains(Level) && (First is not null) == (Level is MessageLevel.Address or MessageLevel.Property);
+        }
+
         var type = icd.Types[typeName];
         IcdField? list = null;
         foreach (var part in _parts)
@@ -87,8 +103,12 @@ internal sealed partial class FieldPath
     }
 
     public override string ToString() =>
-        string.Concat(_parts.Select((p, i) => p is int ? $"[{p}]" : i == 0 ? $"{p}" : $".{p}"));
+        Level + string.Concat(_parts.Select((p, i) =>
+            p is int ? $"[{p}]" : !NamePattern().IsMatch((string)p) ? $"[\"{p}\"]" : i == 0 && Level is null ? $"{p}" : $".{p}"));
 
-    [GeneratedRegex(@"\[([0-9]+)\]|([^.[\]]+)")]
+    [GeneratedRegex("""\[([0-9]+)\]|\["([^"]*)"\]|([^.[\]]+)""")]
     private static partial Regex PartPattern();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9_]+\z")]
+    private static partial Regex NamePattern();
 }

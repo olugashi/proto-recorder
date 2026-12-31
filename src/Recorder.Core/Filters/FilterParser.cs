@@ -92,13 +92,32 @@ internal sealed partial class FilterParser
         var field = Take("field-expected", Kind.Word);
         var comparison = Take("operator-expected", Kind.Operator);
         var value = Take("value-expected", Kind.Number, Kind.Text, Kind.Word);
-        return new ComparisonNode(FieldPath.Parse(field.Text), field.Position, comparison.Text, value switch
+        var path = FieldPath.Parse(field.Text);
+        if (path.Level == MessageLevel.Time)
+        {
+            return new ComparisonNode(path, field.Position, comparison.Text, Time(comparison, value));
+        }
+
+        return new ComparisonNode(path, field.Position, comparison.Text, value switch
         {
             { Kind: Kind.Number } => double.Parse(value.Text, CultureInfo.InvariantCulture),
             { Kind: Kind.Word, Text: "true" } => true,
             { Kind: Kind.Word, Text: "false" } => false,
             _ => value.Text,
         });
+    }
+
+    private static double Time(Token comparison, Token value)
+    {
+        if (comparison.Text == "~=")
+        {
+            throw new FilterException("operator-expected", comparison.Position);
+        }
+
+        return DateTimeOffset.TryParse(value.Text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time)
+            && value.Kind == Kind.Text
+            ? FilteredMessage.Microseconds(time)
+            : throw new FilterException(new Issue("filter-time-invalid", ("position", $"{value.Position}")));
     }
 
     private bool Accept(Kind kind)
@@ -156,15 +175,19 @@ internal sealed partial class FilterParser
     }
 
     [GeneratedRegex("""
-        \G(?:(?<space>\s+)|(?<text>"[^"]*"|'[^']*')|(?<number>-?[0-9]+(?:\.[0-9]+)?)|(?<word>[A-Za-z_][A-Za-z0-9_.[\]]*)|&&|\|\||==|!=|>=|<=|~=|[()<>!])
+        \G(?:(?<space>\s+)|(?<text>"[^"]*"|'[^']*')|(?<number>-?[0-9]+(?:\.[0-9]+)?)|(?<word>\$?[A-Za-z_](?:\["[^"]*"\]|[A-Za-z0-9_.[\]])*)|&&|\|\||==|!=|>=|<=|~=|[()<>!])
         """)]
     private static partial Regex TokenPattern();
 
     private sealed record Token(Kind Kind, string Text, int Position);
 }
 
-internal sealed class FilterException(string problem, int position) : Exception(problem)
+internal sealed class FilterException(Issue issue) : Exception(issue.Code)
 {
-    public Issue Issue { get; } =
-        new("filter-invalid", ("problem", problem), ("position", position.ToString(CultureInfo.InvariantCulture)));
+    public FilterException(string problem, int position)
+        : this(new Issue("filter-invalid", ("problem", problem), ("position", position.ToString(CultureInfo.InvariantCulture))))
+    {
+    }
+
+    public Issue Issue { get; } = issue;
 }

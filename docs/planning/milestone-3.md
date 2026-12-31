@@ -1,0 +1,22 @@
+# Milestone 3: Search
+
+| Task | Requirement | Agent | Done when | Status |
+| --- | --- | --- | --- | --- |
+| T-301 One filter language for all levels (**hard**) | REC-021 | `core-developer` | `dotnet test tests/Recorder.Core.Tests` | In progress |
+| T-302 Read recordings | REC-020 | `adapter-developer` | `dotnet test tests/Recorder.Storage.Tests` | In progress |
+| T-303 Search service and API (**hard**) | REC-020, REC-021 | `core-developer`, `host-developer` | `dotnet test tests/Integration` | In progress |
+| T-304 Screen. **Read:** `docs/ux/investigate.md`, `docs/ux/guidelines.md` | REC-020, REC-021 | `ui-developer` | `npm test` and `npm run build` in `src/recorder-ui` | In progress |
+| T-305 A recording with 1,000,000 messages | REC-020 | `qa-engineer` | QA report in this file | In progress |
+
+## QA report
+
+A generated recording with 1,000,000 messages (121 MB), on 4 cores. To repeat it: `dotnet run -c Release --project tests/Load -- generate <data folder> examples/town-bakery/baseline.binpb 1000000`.
+
+| Check | Result |
+| --- | --- |
+| Open the recording | 54 ms, then 3 ms |
+| 100 rows at the start, in the middle and at the end | 2 to 27 ms |
+| Time line with 200 parts | 16 to 47 ms |
+| Search in the content of all messages | 2.5 to 3.4 s, the first matches after 0.05 s |
+| Search for a time | 0.04 s |
+| Memory of the program after all searches | 138 MB |

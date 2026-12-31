@@ -30,7 +30,7 @@ public sealed class RecordingServiceTests : IAsyncLifetime
         var connections = new ConnectionService([_transport], new MemorySettings());
         _connection = connections.Save(null, new ConnectionInput("Test", "memory", false, new Dictionary<string, string>()),
             new Dictionary<string, string?>()).Value!.Id;
-        _service = new RecordingService(_icd, connections, new Codec(), _store, TimeProvider.System,
+        _service = new RecordingService(_icd, connections, new JsonCodec(), _store, TimeProvider.System,
             new RecordingLimits(1000, TimeSpan.FromMilliseconds(5)));
         foreach (var topic in new[] { "oven", "shop", "other", "own" })
         {
@@ -248,18 +248,4 @@ public sealed class RecordingServiceTests : IAsyncLifetime
     }
 
     /// <summary>The body is JSON.</summary>
-    private sealed class Codec : IMessageCodec
-    {
-        public DecodedMessage Decode(IcdCatalog icd, string typeName, ReadOnlyMemory<byte> body)
-        {
-            try
-            {
-                return new DecodedMessage(JsonNode.Parse(body.Span)!.AsObject(), [], null);
-            }
-            catch (System.Text.Json.JsonException)
-            {
-                return new DecodedMessage([], [], new DecodeError(DecodeErrorCode.Invalid, 0));
-            }
-        }
-    }
 }

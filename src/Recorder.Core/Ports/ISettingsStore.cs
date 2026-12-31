@@ -1,5 +1,6 @@
 using Recorder.Core.Connections;
 using Recorder.Core.Recording;
+using Recorder.Core.Search;
 
 namespace Recorder.Core.Ports;
 
@@ -10,6 +11,8 @@ public interface ISettingsStore
 
     IReadOnlyList<SavedPlan> Plans { get; }
 
+    IReadOnlyList<SavedFilter> Filters { get; }
+
     /// <summary>Returns the passwords of a connection by the name of the setting.</summary>
     IReadOnlyDictionary<string, string> SecretsOf(string connectionId);
 
@@ -18,4 +21,6 @@ public interface ISettingsStore
     void WriteConnections(IReadOnlyList<Connection> connections, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> secrets);
 
     void WritePlans(IReadOnlyList<SavedPlan> plans);
+
+    void WriteFilters(IReadOnlyList<SavedFilter> filters);
 }

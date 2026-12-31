@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Recorder.Icd/Recorder.Icd.csproj" />
+    <ProjectReference Include="../../src/Recorder.Storage.Sqlite/Recorder.Storage.Sqlite.csproj" />
     <ProjectReference Include="../../src/MessageTransport.RabbitMq/MessageTransport.RabbitMq.csproj" />
   </ItemGroup>
 </Project>

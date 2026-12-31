@@ -11,10 +11,11 @@ internal sealed class MessageSelector
     private readonly IcdCatalog _icd;
     private readonly IMessageCodec _codec;
     private readonly MessageRecognizer _recognizer;
-    private readonly Dictionary<string, ContentFilter?> _filters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IcdMessage> _messages;
+    private readonly Dictionary<string, MessageFilter?> _filters = new(StringComparer.Ordinal);
 
     private MessageSelector(IcdCatalog icd, IMessageCodec codec, MessageRecognizer recognizer) =>
-        (_icd, _codec, _recognizer) = (icd, codec, recognizer);
+        (_icd, _codec, _recognizer, _messages) = (icd, codec, recognizer, icd.Messages.ToDictionary(m => m.TypeName));
 
     /// <summary>The addresses to receive.</summary>
     public required IReadOnlyList<Address> Addresses { get; init; }
@@ -27,7 +28,7 @@ internal sealed class MessageSelector
         }
 
         var messages = icd.Messages.ToDictionary(m => m.TypeName);
-        var filters = new Dictionary<string, ContentFilter?>(StringComparer.Ordinal);
+        var filters = new Dictionary<string, MessageFilter?>(StringComparer.Ordinal);
         foreach (var planned in plan.Messages)
         {
             if (!messages.TryGetValue(planned.TypeName, out var message))
@@ -44,7 +45,7 @@ internal sealed class MessageSelector
             filters[planned.TypeName] = null;
             if (!string.IsNullOrWhiteSpace(planned.Filter))
             {
-                var filter = ContentFilter.Create(planned.Filter, icd, planned.TypeName);
+                var filter = MessageFilter.Create(planned.Filter, icd, [planned.TypeName]);
                 if (filter.Issue is { } issue)
                 {
                     return issue with { Parameters = issue.Parameters.Append(new("message", message.TypeName)).ToDictionary() };
@@ -75,7 +76,7 @@ internal sealed class MessageSelector
     /// <summary>
     /// A message that cannot be recognized or decoded is included: it can be the reason for the investigation.
     /// </summary>
-    public Selection Select(TransportMessage message, out string? typeName)
+    public Selection Select(DateTimeOffset time, TransportMessage message, out string? typeName)
     {
         typeName = _recognizer.Recognize(message.Address, message.TypeHint).Message?.TypeName;
         if (typeName is null)
@@ -94,8 +95,8 @@ internal sealed class MessageSelector
             return Selection.Included;
         }
 
-        var decoded = _codec.Decode(_icd, typeName, message.Body);
-        return decoded.Error is not null || filter.Matches(decoded.Content) ? Selection.Included : Selection.Rejected;
+        var filtered = new FilteredMessage(new RecordedMessage(time, typeName, message), _messages[typeName], message.Body.Length, _icd, _codec);
+        return filter.Matches(filtered) || filtered.Decoded!.Error is not null ? Selection.Included : Selection.Rejected;
     }
 
     private static bool IsComplete(Address address, ITransport transport) =>
