@@ -1,9 +1,9 @@
 using System.IO.Compression;
-using Google.Protobuf;
 using Google.Protobuf.Reflection;
-using Recorder.Core;
+using Google.Protobuf;
 using Recorder.Core.Icd;
 using Recorder.Core.Ports;
+using Recorder.Core;
 
 namespace Recorder.Icd;
 

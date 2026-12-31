@@ -1,5 +1,5 @@
-using System.Net;
 using System.Net.Http.Json;
+using System.Net;
 using System.Reflection;
 using System.Text.Json.Nodes;
 
@@ -71,6 +71,6 @@ public class IcdApiTests
     private static async Task<string?> Name(RunningHost host) =>
         (string?)(await host.Client.GetFromJsonAsync<JsonNode>("/api/icd"))!["name"];
 
-    private static byte[] FileOf(string name) => File.ReadAllBytes(typeof(IcdApiTests).Assembly
+    internal static byte[] FileOf(string name) => File.ReadAllBytes(typeof(IcdApiTests).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == name).Value!);
 }

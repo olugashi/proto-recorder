@@ -1,0 +1,223 @@
+using System.Text.Json.Nodes;
+
+namespace MessageTransport.Tests;
+
+/// <summary>
+/// What every transport must do (REC-012, REC-050). A new transport derives a class from this one.
+/// </summary>
+public abstract class TransportContractTests
+{
+    private static readonly CancellationToken None = CancellationToken.None;
+
+    /// <summary>A transport with a system around it, which the tests can control.</summary>
+    protected interface IEnvironment : IAsyncDisposable
+    {
+        ITransport Transport { get; }
+
+        ConnectionSettings Settings { get; }
+
+        ConnectionSettings WrongSettings { get; }
+
+        /// <summary>An address that no other test uses, and that does not exist yet.</summary>
+        Address NewAddress();
+
+        Task CreateAsync(Address address);
+
+        /// <summary>Breaks all connections of the transport. They can be opened again.</summary>
+        Task BreakConnectionsAsync();
+    }
+
+    [Fact]
+    public async Task Messages_arrive_complete_and_in_order()
+    {
+        await using var environment = await StartAsync();
+        var address = environment.NewAddress();
+        await environment.CreateAsync(address);
+        await using var receiver = await OpenReceiver(environment, address);
+        await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
+
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+        var sent = Enumerable.Range(0, 2000).Select(i => Message(address, i)).ToList();
+        await Task.WhenAll(sent.Select(m => sender.SendAsync(m, None)));
+
+        var events = await StopAndRead(receiver);
+        var received = events.OfType<MessageReceived>().ToList();
+        Assert.Equal(events.Count, received.Count);
+        Assert.Equal(sent.Select(Text), received.Select(r => Text(r.Message)));
+        Assert.All(received.Zip(received.Skip(1)), pair => Assert.True(pair.First.Time <= pair.Second.Time));
+        Assert.InRange(received[0].Time, before, DateTimeOffset.UtcNow.AddSeconds(1));
+    }
+
+    [Fact]
+    public async Task An_empty_message_without_a_type_is_received()
+    {
+        await using var environment = await StartAsync();
+        var address = environment.NewAddress();
+        await environment.CreateAsync(address);
+        await using var receiver = await OpenReceiver(environment, address);
+        await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
+
+        await sender.SendAsync(new TransportMessage(address, null, [], default), None);
+
+        var message = Assert.IsType<MessageReceived>(Assert.Single(await StopAndRead(receiver))).Message;
+        Assert.Null(message.TypeHint);
+        Assert.Equal(0, message.Body.Length);
+    }
+
+    [Fact]
+    public async Task Every_receiver_gets_its_own_copy_and_only_its_addresses()
+    {
+        await using var environment = await StartAsync();
+        var (one, two) = (environment.NewAddress(), environment.NewAddress());
+        await environment.CreateAsync(one);
+        await environment.CreateAsync(two);
+        await using var first = await OpenReceiver(environment, one);
+        await using var second = await OpenReceiver(environment, one, two);
+        await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
+
+        await sender.SendAsync(Message(one, 1), None);
+        await sender.SendAsync(Message(two, 2), None);
+
+        Assert.Single((await StopAndRead(first)).OfType<MessageReceived>());
+        Assert.Equal(2, (await StopAndRead(second)).OfType<MessageReceived>().Count());
+    }
+
+    [Fact]
+    public async Task An_address_that_does_not_exist_is_used_as_soon_as_it_appears()
+    {
+        await using var environment = await StartAsync();
+        var address = environment.NewAddress();
+        await using var receiver = await OpenReceiver(environment, address);
+        await using var events = receiver.ReadAsync(None).GetAsyncEnumerator();
+
+        Assert.Equal(address, Assert.IsType<AddressMissing>(await Next(events)).Address);
+        await environment.CreateAsync(address);
+        Assert.Equal(address, Assert.IsType<AddressFound>(await Next(events)).Address);
+
+        await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
+        Assert.Equal(SendStatus.Accepted, (await sender.SendAsync(Message(address, 1), None)).Status);
+        Assert.IsType<MessageReceived>(await Next(events));
+        await receiver.StopAsync();
+        Assert.False(await events.MoveNextAsync());
+    }
+
+    [Fact]
+    public async Task A_broken_connection_is_reported_and_opened_again()
+    {
+        await using var environment = await StartAsync();
+        var address = environment.NewAddress();
+        await environment.CreateAsync(address);
+        await using var receiver = await OpenReceiver(environment, address);
+        await using var events = receiver.ReadAsync(None).GetAsyncEnumerator();
+
+        await environment.BreakConnectionsAsync();
+
+        var lost = Assert.IsType<ConnectionLost>(await Next(events));
+        Assert.NotEqual("", lost.Reason);
+        Assert.True(Assert.IsType<ConnectionRestored>(await Next(events)).Time > lost.Time);
+        await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
+        await sender.SendAsync(Message(address, 1), None);
+        Assert.IsType<MessageReceived>(await Next(events));
+        await receiver.StopAsync();
+    }
+
+    [Fact]
+    public async Task A_receiver_can_be_closed_without_reading()
+    {
+        await using var environment = await StartAsync();
+        var address = environment.NewAddress();
+        await environment.CreateAsync(address);
+        var receiver = await OpenReceiver(environment, address);
+        await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
+        await Task.WhenAll(Enumerable.Range(0, 1500).Select(i => sender.SendAsync(Message(address, i), None)));
+
+        await receiver.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    [Fact]
+    public async Task The_sender_knows_what_happened_to_a_message()
+    {
+        await using var environment = await StartAsync();
+        var (used, unused, missing) = (environment.NewAddress(), environment.NewAddress(), environment.NewAddress());
+        await environment.CreateAsync(used);
+        await environment.CreateAsync(unused);
+        await using var receiver = await OpenReceiver(environment, used);
+        await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
+
+        Assert.Equal(SendStatus.NoReceiver, (await sender.SendAsync(Message(unused, 1), None)).Status);
+        var refused = await sender.SendAsync(Message(missing, 2), None);
+        Assert.Equal(SendStatus.Refused, refused.Status);
+        Assert.NotEqual("", refused.Reason);
+
+        // A refused message must not stop the next one.
+        Assert.Equal(SendStatus.Accepted, (await sender.SendAsync(Message(used, 3), None)).Status);
+        Assert.Single(await StopAndRead(receiver));
+    }
+
+    [Fact]
+    public async Task A_sender_with_a_broken_connection_throws()
+    {
+        await using var environment = await StartAsync();
+        var address = environment.NewAddress();
+        await environment.CreateAsync(address);
+        await using var sender = await environment.Transport.OpenSenderAsync(environment.Settings, None);
+        await environment.BreakConnectionsAsync();
+        await Assert.ThrowsAsync<TransportException>(() => sender.SendAsync(Message(address, 1), None));
+    }
+
+    [Fact]
+    public async Task Wrong_settings_give_a_reason()
+    {
+        await using var environment = await StartAsync();
+        var (transport, settings) = (environment.Transport, environment.WrongSettings);
+        await environment.Transport.TestAsync(environment.Settings, None);
+        Assert.NotEqual("", (await Assert.ThrowsAsync<TransportException>(() => transport.TestAsync(settings, None))).Message);
+        await Assert.ThrowsAsync<TransportException>(() => transport.OpenReceiverAsync(settings, [], Clock(), None));
+        await Assert.ThrowsAsync<TransportException>(() => transport.OpenSenderAsync(settings, None));
+    }
+
+    [Fact]
+    public async Task The_description_is_complete()
+    {
+        await using var environment = await StartAsync();
+        var description = environment.Transport.Description;
+        Assert.NotEqual("", description.Kind);
+        Assert.NotEmpty(description.AddressParts);
+        Assert.Equal(environment.NewAddress().Parts.Keys.Order(), description.AddressParts.Select(p => p.Name).Order());
+    }
+
+    protected static ArrivalClock Clock() => new(TimeProvider.System);
+
+    protected static TransportMessage Message(Address address, int number) =>
+        new(address, $"Type{number % 3}", new JsonObject { ["message_id"] = $"{number}" }, BitConverter.GetBytes(number));
+
+    protected static async Task<List<ReceiverEvent>> StopAndRead(IMessageReceiver receiver)
+    {
+        var reading = Task.Run(async () =>
+        {
+            var events = new List<ReceiverEvent>();
+            await foreach (var received in receiver.ReadAsync(None))
+            {
+                events.Add(received);
+            }
+
+            return events;
+        });
+        await receiver.StopAsync();
+        return await reading.WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
+    protected abstract Task<IEnvironment> StartAsync();
+
+    private static Task<IMessageReceiver> OpenReceiver(IEnvironment environment, params Address[] addresses) =>
+        environment.Transport.OpenReceiverAsync(environment.Settings, addresses, Clock(), None);
+
+    private static async Task<ReceiverEvent> Next(IAsyncEnumerator<ReceiverEvent> events)
+    {
+        Assert.True(await events.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20)));
+        return events.Current;
+    }
+
+    private static string Text(TransportMessage message) =>
+        $"{string.Join('|', message.Address.Parts.OrderBy(p => p.Key))} {message.TypeHint} {message.Properties.ToJsonString()} {Convert.ToHexString(message.Body.Span)}";
+}

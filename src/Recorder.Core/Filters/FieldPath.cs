@@ -1,0 +1,94 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Recorder.Core.Icd;
+
+namespace Recorder.Core.Filters;
+
+/// <summary>The path of a value in the content of a message, such as <c>batch.trays[0].name</c>.</summary>
+internal sealed partial class FieldPath
+{
+    /// <summary>A name, or an index as an <see cref="int"/>.</summary>
+    private readonly IReadOnlyList<object> _parts;
+
+    private FieldPath(IReadOnlyList<object> parts) => _parts = parts;
+
+    public static FieldPath Parse(string text) => new([.. PartPattern().Matches(text).Select(m =>
+        m.Groups[1].Success && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+            ? (object)index
+            : m.Groups[2].Value)]);
+
+    /// <summary>Returns false if the content does not have the value. A found value can be null.</summary>
+    public bool TryGet(JsonNode content, out JsonNode? value)
+    {
+        value = content;
+        foreach (var part in _parts)
+        {
+            switch (value, part)
+            {
+                case (JsonArray list, int index) when index < list.Count:
+                    value = list[index];
+                    break;
+                case (JsonArray list, "length"):
+                    value = list.Count;
+                    break;
+                case (JsonObject fields, _) when fields.TryGetPropertyValue(part.ToString()!, out var field):
+                    value = field;
+                    break;
+                default:
+                    value = null;
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Finds a mistake in a name. Inside a map and the standard Google types, the names are not known in advance.
+    /// </summary>
+    public bool CanExist(IcdCatalog icd, string typeName)
+    {
+        var type = icd.Types[typeName];
+        IcdField? list = null;
+        foreach (var part in _parts)
+        {
+            if (list is not null)
+            {
+                if (part is "length")
+                {
+                    return true;
+                }
+
+                if (part is not int)
+                {
+                    return false;
+                }
+
+                (type, list) = (list.TypeName is { } item ? icd.Types.GetValueOrDefault(item) : null, null);
+                continue;
+            }
+
+            if (type?.Fields.FirstOrDefault(f => f.Name == part as string) is not { } field)
+            {
+                return false;
+            }
+
+            if (field.Map || field.TypeName?.StartsWith("google.protobuf.", StringComparison.Ordinal) == true)
+            {
+                return true;
+            }
+
+            list = field.Repeated ? field : null;
+            type = field.TypeName is { } name ? icd.Types.GetValueOrDefault(name) : null;
+        }
+
+        return true;
+    }
+
+    public override string ToString() =>
+        string.Concat(_parts.Select((p, i) => p is int ? $"[{p}]" : i == 0 ? $"{p}" : $".{p}"));
+
+    [GeneratedRegex(@"\[([0-9]+)\]|([^.[\]]+)")]
+    private static partial Regex PartPattern();
+}

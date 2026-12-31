@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Recorder.Core;
 
 /// <summary>An expected problem that the user can solve. The UI writes the text for the code.</summary>
+[method: JsonConstructor]
 public sealed record Issue(string Code, IReadOnlyDictionary<string, string> Parameters)
 {
     public Issue(string code, params (string Name, string Value)[] parameters)

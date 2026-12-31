@@ -1,0 +1,19 @@
+<Project>
+  <!-- Common settings of the packages that other systems can use. They know nothing about the recorder. -->
+  <PropertyGroup>
+    <!-- Works in every program with .NET 8 or newer. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <Authors>proto-recorder contributors</Authors>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/olugashi/proto-recorder</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/olugashi/proto-recorder</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)../artifacts/packages</PackageOutputPath>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

@@ -1,7 +1,4 @@
-using Recorder.Core.Messages;
-using Recorder.Core.Ports;
-
-namespace Recorder.Transports.RabbitMq;
+namespace MessageTransport.RabbitMq;
 
 /// <summary>The rules of an address with an exchange and a routing key. The key in the ICD can contain * and #.</summary>
 public sealed class RabbitMqAddressRules : IAddressRules

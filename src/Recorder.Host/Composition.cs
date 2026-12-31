@@ -1,8 +1,13 @@
 using System.Text.Json.Serialization;
+using MessageTransport;
+using MessageTransport.RabbitMq;
+using Recorder.Core.Connections;
 using Recorder.Core.Icd;
 using Recorder.Core.Ports;
+using Recorder.Core.Recording;
 using Recorder.Host.Files;
 using Recorder.Icd;
+using Recorder.Storage.Sqlite;
 
 namespace Recorder.Host;
 
@@ -27,6 +32,17 @@ internal static class Composition
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "proto-recorder");
         builder.Services.AddSingleton<ICatalogStore>(s => new CatalogFile(data, s.GetRequiredService<ILogger<CatalogFile>>()));
         builder.Services.AddSingleton<IIcdLoader, IcdLoader>();
+        builder.Services.AddSingleton<IMessageCodec, MessageCodec>();
+        builder.Services.AddSingleton<ISettingsStore>(s => new SettingsFiles(data, s.GetRequiredService<ILogger<SettingsFiles>>()));
+        builder.Services.AddSingleton<IRecordingStore>(new RecordingStore(Path.Combine(data, "recordings"), TimeProvider.System));
         builder.Services.AddSingleton<CurrentIcd>();
+        builder.Services.AddSingleton<ConnectionService>();
+        builder.Services.AddSingleton<PlanService>();
+        builder.Services.AddSingleton<RecordingService>();
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton(RecordingLimits.Default);
+
+        // One line for each kind of transport.
+        builder.Services.AddSingleton<ITransport, RabbitMqTransport>();
     }
 }

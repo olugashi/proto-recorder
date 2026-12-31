@@ -1,6 +1,6 @@
+using MessageTransport.RabbitMq;
+using MessageTransport;
 using Recorder.Core.Icd;
-using Recorder.Core.Messages;
-using Recorder.Transports.RabbitMq;
 
 namespace Recorder.Core.Tests;
 

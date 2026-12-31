@@ -1,0 +1,190 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using Recorder.Core;
+using Recorder.Core.Icd;
+using Recorder.Core.Ports;
+
+namespace Recorder.Storage.Sqlite;
+
+/// <summary>The format of a recording. See docs/decisions/0002-one-sqlite-file-per-recording.md.</summary>
+internal static class RecordingFile
+{
+    /// <summary>"PREC" in ASCII. It identifies the file.</summary>
+    private const int ApplicationId = 0x50524543;
+    private const int Version = 1;
+
+    /// <summary>
+    /// Strict tables, so that the integrity check of SQLite also finds a value of the wrong type. Times are microseconds
+    /// since 1970 (UTC).
+    /// </summary>
+    private static readonly string[] Schema =
+    [
+        """
+        CREATE TABLE recording (id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL, description TEXT NOT NULL,
+          connection TEXT NOT NULL, transport TEXT NOT NULL, icd_name TEXT NOT NULL, icd_version TEXT NOT NULL, icd TEXT NOT NULL,
+          started INTEGER NOT NULL, ended INTEGER NOT NULL, messages INTEGER NOT NULL, gaps INTEGER NOT NULL,
+          completed INTEGER NOT NULL, problem TEXT) STRICT
+        """,
+        "CREATE TABLE type (id INTEGER PRIMARY KEY, name TEXT NOT NULL) STRICT",
+        "CREATE TABLE address (id INTEGER PRIMARY KEY, parts TEXT NOT NULL) STRICT",
+        """
+        CREATE TABLE message (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, type INTEGER REFERENCES type,
+          address INTEGER NOT NULL REFERENCES address, hint TEXT, properties TEXT NOT NULL, body BLOB NOT NULL) STRICT
+        """,
+        """
+        CREATE TABLE gap (id INTEGER PRIMARY KEY, after_message INTEGER NOT NULL, time INTEGER NOT NULL, start INTEGER NOT NULL,
+          kind TEXT NOT NULL, lost INTEGER NOT NULL, reason TEXT NOT NULL) STRICT
+        """,
+    ];
+
+    private static readonly JsonSerializerOptions Json =
+        new() { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
+
+    public static SqliteConnection Open(string path, SqliteOpenMode mode)
+    {
+        // Without a pool, the file is closed immediately, so it can be deleted.
+        var connection = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false, ForeignKeys = false }.ToString());
+        try
+        {
+            connection.Open();
+
+            // A file from another person cannot start a function of SQLite.
+            Execute(connection, "PRAGMA trusted_schema = OFF");
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
+    public static void Create(SqliteConnection connection, NewRecording recording)
+    {
+        // WAL with FULL: a transaction is on the disk when it ends, also if the power fails.
+        Execute(connection, "PRAGMA journal_mode = WAL");
+        Execute(connection, "PRAGMA synchronous = FULL");
+        using var transaction = connection.BeginTransaction();
+        Execute(connection, $"PRAGMA application_id = {ApplicationId}");
+        Execute(connection, $"PRAGMA user_version = {Version}");
+        foreach (var statement in Schema)
+        {
+            Execute(connection, statement);
+        }
+
+        Execute(connection, """
+            INSERT INTO recording (id, name, description, connection, transport, icd_name, icd_version, icd, started, ended, messages, gaps, completed)
+            VALUES (1, $name, '', $connection, $transport, $icdName, $icdVersion, $icd, $started, $started, 0, 0, 0)
+            """,
+            ("$name", recording.Name), ("$connection", recording.Connection), ("$transport", recording.TransportKind),
+            ("$icdName", recording.Icd.Name), ("$icdVersion", recording.Icd.Version), ("$icd", JsonSerializer.Serialize(recording.Icd, Json)),
+            ("$started", Microseconds(recording.Started)));
+        transaction.Commit();
+    }
+
+    /// <summary>Checks everything in a file that can come from another person.</summary>
+    /// <returns>The code of the issue, or null.</returns>
+    public static string? FindProblem(SqliteConnection connection)
+    {
+        if (Scalar(connection, "PRAGMA application_id") is not (long)ApplicationId)
+        {
+            return "import-not-a-recording";
+        }
+
+        if (Scalar(connection, "PRAGMA user_version") is not (long)Version)
+        {
+            return "import-version-unknown";
+        }
+
+        // Exactly our tables: no trigger or view, which could contain other statements.
+        var statements = new List<string>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT sql FROM sqlite_schema ORDER BY rowid";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                statements.Add(reader.IsDBNull(0) ? "" : reader.GetString(0));
+            }
+        }
+
+        if (!statements.SequenceEqual(Schema) || Scalar(connection, "PRAGMA quick_check") is not "ok"
+            || Scalar(connection, "SELECT count(*) FROM pragma_foreign_key_check") is not 0L
+            || Scalar(connection, "SELECT count(*) FROM recording") is not 1L
+            || Scalar(connection, "SELECT messages = (SELECT count(*) FROM message) AND gaps = (SELECT count(*) FROM gap) FROM recording") is not 1L)
+        {
+            return "import-damaged";
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<IcdCatalog>((string)Scalar(connection, "SELECT icd FROM recording")!, Json) is null
+                ? "import-damaged"
+                : null;
+        }
+        catch (JsonException)
+        {
+            return "import-damaged";
+        }
+    }
+
+    public static RecordingInfo ReadInfo(SqliteConnection connection, string id, long fileSize)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT name, description, connection, transport, icd_name, icd_version, started, ended, messages, gaps, completed, problem
+            FROM recording
+            """;
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            throw new InvalidDataException("The recording has no description.");
+        }
+
+        return new RecordingInfo(id, reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
+            reader.GetString(4), reader.GetString(5), Time(reader.GetInt64(6)), Time(reader.GetInt64(7)), reader.GetInt64(8),
+            reader.GetInt64(9), fileSize, reader.GetInt64(10) != 0,
+            reader.IsDBNull(11) ? null : JsonSerializer.Deserialize<Issue>(reader.GetString(11), Json), false);
+    }
+
+    public static string ProblemText(Issue problem) => JsonSerializer.Serialize(problem, Json);
+
+    /// <summary>Moves everything into the one file, which can then be copied.</summary>
+    public static void Settle(SqliteConnection connection)
+    {
+        if (Scalar(connection, "PRAGMA journal_mode = DELETE") is not "delete")
+        {
+            throw new IOException("The recording is still in use.");
+        }
+    }
+
+    public static void Execute(SqliteConnection connection, string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
+        command.ExecuteNonQuery();
+    }
+
+    public static long Microseconds(DateTimeOffset time) => (time - DateTimeOffset.UnixEpoch).Ticks / TimeSpan.TicksPerMicrosecond;
+
+    private static DateTimeOffset Time(long microseconds) => DateTimeOffset.UnixEpoch.AddTicks(microseconds * TimeSpan.TicksPerMicrosecond);
+
+    private static object? Scalar(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar() switch
+        {
+            string text => text,
+            long number => number,
+            var other => Convert.ToString(other, CultureInfo.InvariantCulture),
+        };
+    }
+}

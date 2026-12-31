@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../MessageTransport.props" />
+  <PropertyGroup>
+    <RootNamespace>MessageTransport</RootNamespace>
+    <Description>Interfaces to receive and send messages over any transport, such as a message broker.</Description>
+  </PropertyGroup>
+</Project>

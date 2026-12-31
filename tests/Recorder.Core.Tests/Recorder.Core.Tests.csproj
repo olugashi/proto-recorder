@@ -5,6 +5,8 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Recorder.Core/Recorder.Core.csproj" />
-    <ProjectReference Include="../../src/Recorder.Transports.RabbitMq/Recorder.Transports.RabbitMq.csproj" />
+    <ProjectReference Include="../../src/MessageTransport.RabbitMq/MessageTransport.RabbitMq.csproj" />
+    <Compile Include="../MessageTransport.Tests/InMemoryTransport.cs" />
+    <None Include="data/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

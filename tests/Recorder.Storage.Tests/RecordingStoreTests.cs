@@ -1,0 +1,216 @@
+using System.Text.Json.Nodes;
+using MessageTransport;
+using Microsoft.Data.Sqlite;
+using Recorder.Core;
+using Recorder.Core.Icd;
+using Recorder.Core.Ports;
+using Recorder.Storage.Sqlite;
+
+namespace Recorder.Storage.Tests;
+
+/// <summary>REC-012 and REC-014.</summary>
+public sealed class RecordingStoreTests : IDisposable
+{
+    private static readonly DateTimeOffset Start = new(2030, 1, 2, 3, 4, 5, 678, 912, TimeSpan.Zero);
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("recorder-store-").FullName;
+    private readonly RecordingStore _store;
+
+    public RecordingStoreTests() => _store = new RecordingStore(_folder, TimeProvider.System);
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public void Everything_is_stored()
+    {
+        using (var writer = Create())
+        {
+            writer.Append([Message(0, "a.B", [1, 2]), new RecordedGap(Start.AddSeconds(2), Start.AddSeconds(1), GapKind.Overload, 7, "slow"), Message(3, null, [])]);
+            writer.Append([Message(4, "a.B", [3])]);
+            writer.Complete(Start.AddSeconds(9), null);
+        }
+
+        var info = Assert.Single(_store.List());
+        Assert.Equal(("Name", "", "Connection", "memory", "Icd", "1.0.0"),
+            (info.Name, info.Description, info.Connection, info.TransportKind, info.IcdName, info.IcdVersion));
+        Assert.Equal((Start, Start.AddSeconds(9), 3L, 1L, true, null, false),
+            (info.Started, info.Ended, info.Messages, info.Gaps, info.Completed, info.Problem, info.Damaged));
+        Assert.Equal(["1|a.B|0102|0|h", "2|||3|h", "3|a.B|03|4|h"],
+            Query("SELECT m.id, t.name, hex(body), (m.time - r.started) / 1000000, hint FROM recording r, message m LEFT JOIN type t ON t.id = m.type ORDER BY m.id"));
+        Assert.Equal(["1|2|1|Overload|7|slow"],
+            Query("SELECT after_message, (g.time - r.started) / 1000000, (g.start - r.started) / 1000000, kind, lost, reason FROM gap g, recording r"));
+        Assert.Equal(["""{"Parts":{"topic":"x"}}"""], Query("SELECT parts FROM address"));
+        Assert.Equal([$"{info.Id}.recording"], Directory.GetFiles(_folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void A_problem_is_stored()
+    {
+        using (var writer = Create())
+        {
+            writer.Complete(Start, new Issue("disk-almost-full", ("reason", "500")));
+        }
+
+        var problem = _store.List().Single().Problem!;
+        Assert.Equal(("disk-almost-full", "500"), (problem.Code, problem.Parameters["reason"]));
+    }
+
+    [Fact]
+    public async Task A_recording_is_renamed_exported_imported_and_deleted()
+    {
+        var id = Complete();
+        Assert.Null(_store.Update(id, " New ", " Text "));
+        Assert.Equal("recording-name-required", _store.Update(id, " ", "")!.Code);
+
+        RecordingInfo imported;
+        await using (var file = _store.Export(id).Value!)
+        {
+            imported = (await _store.ImportAsync(file, default)).Value!;
+        }
+
+        Assert.NotEqual(id, imported.Id);
+        Assert.Equal(("New", "Text", 1L), (imported.Name, imported.Description, imported.Messages));
+        Assert.Null(_store.Delete(id));
+        Assert.Equal("recording-missing", _store.Delete(id)!.Code);
+        Assert.Equal(imported.Id, _store.List().Single().Id);
+    }
+
+    [Fact]
+    public void A_running_recording_is_in_the_list_but_cannot_be_changed()
+    {
+        using var writer = Create();
+        writer.Append([Message(1, "a.B", [1])]);
+        var info = _store.List().Single();
+        Assert.Equal((1L, false), (info.Messages, info.Completed));
+        Assert.Equal("recording-in-use", _store.Delete(info.Id)!.Code);
+        Assert.Equal("recording-in-use", _store.Update(info.Id, "x", "")!.Code);
+        Assert.Equal("recording-in-use", _store.Export(info.Id).Issue!.Code);
+    }
+
+    [Theory]
+    [InlineData("../20300102-030405-00000000")]
+    [InlineData("20300102-030405-00000000\n")]
+    [InlineData("")]
+    [InlineData("/etc/passwd")]
+    public void An_id_is_never_another_path(string id)
+    {
+        Assert.Equal("recording-missing", _store.Delete(id)!.Code);
+        Assert.Equal("recording-missing", _store.Export(id).Issue!.Code);
+    }
+
+    [Fact]
+    public void A_damaged_file_is_in_the_list_and_can_be_deleted()
+    {
+        Complete();
+        File.WriteAllText(Path.Combine(_folder, "20300102-030405-00000000.recording"), new string('x', 5000));
+        File.WriteAllText(Path.Combine(_folder, "20300102-030405-00000001.recording"), "");
+        Assert.Equal(2, _store.List().Count(r => r.Damaged));
+        Assert.Null(_store.Delete("20300102-030405-00000000"));
+        Assert.Null(_store.Delete("20300102-030405-00000001"));
+        Assert.Single(_store.List());
+    }
+
+    public static TheoryData<string, string> ForeignFiles => new()
+    {
+        { "import-damaged", "CREATE TRIGGER t AFTER UPDATE ON recording BEGIN DELETE FROM message; END" },
+        { "import-damaged", "CREATE VIEW v AS SELECT 1" },
+        { "import-damaged", "DROP TABLE gap" },
+        { "import-damaged", "CREATE INDEX i ON message (time)" },
+        { "import-damaged", "UPDATE recording SET icd = 'x'" },
+        { "import-damaged", "UPDATE recording SET icd = '{}'" },
+        { "import-damaged", "UPDATE recording SET messages = 9" },
+        { "import-damaged", "UPDATE message SET type = 9" },
+        { "import-damaged", "DELETE FROM recording" },
+        { "import-version-unknown", "PRAGMA user_version = 2" },
+        { "import-not-a-recording", "PRAGMA application_id = 0" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ForeignFiles))]
+    public async Task A_changed_file_is_not_imported(string code, string statement)
+    {
+        var path = Path.Combine(_folder, Complete() + ".recording");
+        using (var connection = new SqliteConnection($"Data Source={path};Pooling=False;Foreign Keys=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = statement;
+            command.ExecuteNonQuery();
+        }
+
+        await using (var file = File.OpenRead(path))
+        {
+            Assert.Equal(code, (await _store.ImportAsync(file, default)).Issue!.Code);
+        }
+
+        Assert.Single(Directory.GetFiles(_folder));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    [InlineData(100_000)]
+    public async Task A_file_that_is_not_a_recording_is_not_imported(int size)
+    {
+        Assert.Equal("import-not-a-recording", (await _store.ImportAsync(new MemoryStream(new byte[size]), default)).Issue!.Code);
+        Assert.Empty(Directory.GetFiles(_folder));
+    }
+
+    /// <summary>A copy of the files while they are written is what remains after a crash.</summary>
+    [Fact]
+    public async Task After_a_crash_the_recording_can_be_opened()
+    {
+        using var writer = Create();
+        writer.Append([Message(1, "a.B", [1]), Message(2, "a.B", [2])]);
+        var other = Directory.CreateTempSubdirectory("recorder-crash-").FullName;
+        try
+        {
+            foreach (var file in Directory.GetFiles(_folder).Where(f => !f.EndsWith("-shm", StringComparison.Ordinal)))
+            {
+                await using var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                await using var target = File.Create(Path.Combine(other, Path.GetFileName(file)));
+                await source.CopyToAsync(target);
+            }
+
+            var store = new RecordingStore(other, TimeProvider.System);
+            var info = store.List().Single();
+            Assert.Equal((2L, false, false, Start.AddSeconds(2)), (info.Messages, info.Completed, info.Damaged, info.Ended));
+            await using var export = store.Export(info.Id).Value!;
+            Assert.Equal(2, (await _store.ImportAsync(export, default)).Value!.Messages);
+        }
+        finally
+        {
+            Directory.Delete(other, recursive: true);
+        }
+    }
+
+    private static RecordedMessage Message(int second, string? type, byte[] body) => new(Start.AddSeconds(second), type,
+        new TransportMessage(new Address(new Dictionary<string, string> { ["topic"] = "x" }), "h", new JsonObject { ["id"] = second }, body));
+
+    private IRecordingWriter Create() => _store.Create(new NewRecording("Name", "Connection", "memory", Start,
+        new IcdCatalog("Icd", "1.0.0", [], new Dictionary<string, IcdType>(), new Dictionary<string, IcdEnum>())));
+
+    private string Complete()
+    {
+        using var writer = Create();
+        writer.Append([Message(1, "a.B", [1])]);
+        writer.Complete(Start.AddSeconds(1), null);
+        return writer.Id;
+    }
+
+    private List<string> Query(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={Directory.GetFiles(_folder).Single()};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        using var reader = command.ExecuteReader();
+        var rows = new List<string>();
+        while (reader.Read())
+        {
+            rows.Add(string.Join('|', Enumerable.Range(0, reader.FieldCount).Select(i => reader.GetValue(i))));
+        }
+
+        return rows;
+    }
+}

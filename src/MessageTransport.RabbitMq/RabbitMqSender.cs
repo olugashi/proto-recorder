@@ -1,0 +1,203 @@
+using RabbitMQ.Client;
+using RabbitMQ.Client.Events;
+using RabbitMQ.Client.Exceptions;
+
+namespace MessageTransport.RabbitMq;
+
+/// <summary>
+/// Sends with a confirmation of the broker for each message. The confirmations are matched here and not by the client,
+/// because the client adds a header to every message for that purpose, and a message must arrive exactly as it is given.
+/// </summary>
+internal sealed class RabbitMqSender : IMessageSender
+{
+    private readonly IConnection _connection;
+
+    /// <summary>One message is published at a time, so the order and the sequence numbers are right.</summary>
+    private readonly SemaphoreSlim _publishing = new(1);
+
+    private readonly HashSet<string> _existing = [""];
+    private readonly object _lock = new();
+    private readonly SortedDictionary<ulong, Pending> _pending = [];
+    private IChannel? _channel;
+
+    private RabbitMqSender(IConnection connection) => _connection = connection;
+
+    public static async Task<RabbitMqSender> OpenAsync(ConnectionSettings settings, CancellationToken ct)
+    {
+        var sender = new RabbitMqSender(await RabbitMqTransport.ConnectAsync(settings, "send", ct));
+        try
+        {
+            await sender.OpenChannelAsync(ct);
+            return sender;
+        }
+        catch (Exception ex)
+        {
+            await sender.DisposeAsync();
+            throw ex is OperationCanceledException ? ex : new TransportException(RabbitMqTransport.ReasonOf(ex), ex);
+        }
+    }
+
+    public async Task<SendResult> SendAsync(TransportMessage message, CancellationToken ct)
+    {
+        try
+        {
+            var pending = new Pending(message);
+            await _publishing.WaitAsync(ct);
+            try
+            {
+                if (await FindProblemAsync(pending.Exchange, ct) is { } problem)
+                {
+                    return new SendResult(SendStatus.Refused, problem);
+                }
+
+                await PublishAsync(pending, ct);
+            }
+            finally
+            {
+                _publishing.Release();
+            }
+
+            return await pending.Result.Task.WaitAsync(ct);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or TransportException))
+        {
+            throw new TransportException(RabbitMqTransport.ReasonOf(ex), ex);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_channel is not null)
+        {
+            await _channel.DisposeAsync();
+        }
+
+        await _connection.DisposeAsync();
+    }
+
+    /// <summary>
+    /// After a message to an exchange that does not exist, the broker closes the channel and drops the messages behind it.
+    /// So the exchange is checked before its first message, on another channel.
+    /// </summary>
+    private async Task<string?> FindProblemAsync(string exchange, CancellationToken ct)
+    {
+        if (_existing.Contains(exchange))
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var channel = await _connection.CreateChannelAsync(cancellationToken: ct);
+            await channel.ExchangeDeclarePassiveAsync(exchange, ct);
+        }
+        catch (OperationInterruptedException ex) when (_connection.IsOpen)
+        {
+            return RabbitMqTransport.ReasonOf(ex);
+        }
+
+        _existing.Add(exchange);
+        return null;
+    }
+
+    private async Task PublishAsync(Pending pending, CancellationToken ct)
+    {
+        if (_channel is not { IsOpen: true })
+        {
+            await OpenChannelAsync(ct);
+        }
+
+        var number = await _channel!.GetNextPublishSequenceNumberAsync(ct);
+        lock (_lock)
+        {
+            _pending[number] = pending;
+        }
+
+        // Not cancelled in the middle: the number would then not be right for the next message.
+        await _channel.BasicPublishAsync(pending.Exchange, pending.RoutingKey, mandatory: true,
+            AmqpProperties.FromJson(pending.Message.Properties, pending.Message.TypeHint), pending.Message.Body, CancellationToken.None);
+    }
+
+    private async Task OpenChannelAsync(CancellationToken ct)
+    {
+        if (_channel is not null)
+        {
+            await _channel.DisposeAsync();
+
+            // The channel was closed because of a message, so the exchanges may have changed.
+            _existing.RemoveWhere(e => e != "");
+        }
+
+        _channel = await _connection.CreateChannelAsync(
+            new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: false), ct);
+        _channel.BasicReturnAsync += (_, e) => Handle(() => Return(e));
+        _channel.BasicAcksAsync += (_, e) => Handle(() => Confirm(e.DeliveryTag, e.Multiple, null));
+        _channel.BasicNacksAsync += (_, e) => Handle(() => Confirm(e.DeliveryTag, e.Multiple, "The broker did not accept the message."));
+        _channel.ChannelShutdownAsync += (_, e) => Handle(() => Close(e));
+    }
+
+    private Task Handle(Action action)
+    {
+        lock (_lock)
+        {
+            action();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// A returned message has no number. The broker returns in the order of sending, and before the confirmation.
+    /// </summary>
+    private void Return(BasicReturnEventArgs e)
+    {
+        var returned = _pending.Values.FirstOrDefault(p =>
+            !p.Returned && p.Exchange == e.Exchange && p.RoutingKey == e.RoutingKey && p.Message.Body.Length == e.Body.Length);
+        if (returned is not null)
+        {
+            returned.Returned = true;
+        }
+    }
+
+    private void Confirm(ulong number, bool multiple, string? problem)
+    {
+        foreach (var confirmed in multiple ? _pending.Keys.TakeWhile(n => n <= number).ToList() : [number])
+        {
+            if (_pending.Remove(confirmed, out var pending))
+            {
+                pending.Result.TrySetResult(problem is not null ? new SendResult(SendStatus.Refused, problem)
+                    : new SendResult(pending.Returned ? SendStatus.NoReceiver : SendStatus.Accepted));
+            }
+        }
+    }
+
+    private void Close(ShutdownEventArgs e)
+    {
+        foreach (var pending in _pending.Values)
+        {
+            if (_connection.IsOpen)
+            {
+                pending.Result.TrySetResult(new SendResult(SendStatus.Refused, e.ReplyText));
+            }
+            else
+            {
+                pending.Result.TrySetException(new TransportException(e.ReplyText));
+            }
+        }
+
+        _pending.Clear();
+    }
+
+    private sealed class Pending(TransportMessage message)
+    {
+        public TransportMessage Message { get; } = message;
+
+        public string Exchange { get; } = message.Address.Parts.GetValueOrDefault(RabbitMqAddressRules.Exchange, "");
+
+        public string RoutingKey { get; } = message.Address.Parts.GetValueOrDefault(RabbitMqAddressRules.RoutingKey, "");
+
+        public TaskCompletionSource<SendResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool Returned { get; set; }
+    }
+}

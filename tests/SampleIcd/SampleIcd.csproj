@@ -4,6 +4,7 @@
     folder proto, with: protoc -I proto (all files) csharp_out=Generated. They are stored, so the build needs no protoc.
   -->
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
     <PackageId>Bakery</PackageId>
     <Version>1.0.0</Version>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

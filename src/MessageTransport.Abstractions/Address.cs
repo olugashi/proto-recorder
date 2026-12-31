@@ -1,8 +1,8 @@
-namespace Recorder.Core.Messages;
+namespace MessageTransport;
 
 /// <summary>
-/// Where a message is sent to. The names of the parts belong to the transport. Core compares and shows the parts,
-/// but does not interpret them.
+/// Where a message is sent to. The names of the parts belong to the transport. Other code can compare and
+/// show the parts, but does not interpret them.
 /// </summary>
 public sealed record Address(IReadOnlyDictionary<string, string> Parts)
 {

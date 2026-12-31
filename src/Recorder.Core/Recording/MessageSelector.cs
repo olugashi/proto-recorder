@@ -1,0 +1,114 @@
+using MessageTransport;
+using Recorder.Core.Filters;
+using Recorder.Core.Icd;
+using Recorder.Core.Ports;
+
+namespace Recorder.Core.Recording;
+
+/// <summary>Decides for each received message whether the plan includes it.</summary>
+internal sealed class MessageSelector
+{
+    private readonly IcdCatalog _icd;
+    private readonly IMessageCodec _codec;
+    private readonly MessageRecognizer _recognizer;
+    private readonly Dictionary<string, ContentFilter?> _filters = new(StringComparer.Ordinal);
+
+    private MessageSelector(IcdCatalog icd, IMessageCodec codec, MessageRecognizer recognizer) =>
+        (_icd, _codec, _recognizer) = (icd, codec, recognizer);
+
+    /// <summary>The addresses to receive.</summary>
+    public required IReadOnlyList<Address> Addresses { get; init; }
+
+    public static Outcome<MessageSelector> Create(RecordingPlan plan, IcdCatalog icd, ITransport transport, IMessageCodec codec)
+    {
+        if (plan.Messages.Count == 0 && plan.OtherAddresses.Count == 0)
+        {
+            return new Issue("plan-empty");
+        }
+
+        var messages = icd.Messages.ToDictionary(m => m.TypeName);
+        var filters = new Dictionary<string, ContentFilter?>(StringComparer.Ordinal);
+        foreach (var planned in plan.Messages)
+        {
+            if (!messages.TryGetValue(planned.TypeName, out var message))
+            {
+                return new Issue("plan-message-missing", ("message", planned.TypeName));
+            }
+
+            if ((planned.Address ?? message.Address) is not { } address || !IsComplete(address, transport))
+            {
+                return new Issue("plan-address-required", ("message", message.TypeName));
+            }
+
+            messages[planned.TypeName] = message with { Address = address };
+            filters[planned.TypeName] = null;
+            if (!string.IsNullOrWhiteSpace(planned.Filter))
+            {
+                var filter = ContentFilter.Create(planned.Filter, icd, planned.TypeName);
+                if (filter.Issue is { } issue)
+                {
+                    return issue with { Parameters = issue.Parameters.Append(new("message", message.TypeName)).ToDictionary() };
+                }
+
+                filters[planned.TypeName] = filter.Value;
+            }
+        }
+
+        if (plan.OtherAddresses.Any(a => !IsComplete(a, transport)))
+        {
+            return new Issue("plan-other-address-required");
+        }
+
+        var recognizer = new MessageRecognizer(icd with { Messages = [.. messages.Values] }, transport.AddressRules);
+        var selector = new MessageSelector(icd, codec, recognizer)
+        {
+            Addresses = [.. filters.Keys.Select(name => messages[name].Address!).Concat(plan.OtherAddresses).Distinct()],
+        };
+        foreach (var (name, filter) in filters)
+        {
+            selector._filters[name] = filter;
+        }
+
+        return selector;
+    }
+
+    /// <summary>
+    /// A message that cannot be recognized or decoded is included: it can be the reason for the investigation.
+    /// </summary>
+    public Selection Select(TransportMessage message, out string? typeName)
+    {
+        typeName = _recognizer.Recognize(message.Address, message.TypeHint).Message?.TypeName;
+        if (typeName is null)
+        {
+            return Selection.Included;
+        }
+
+        // Another message of the ICD can use the same address.
+        if (!_filters.TryGetValue(typeName, out var filter))
+        {
+            return Selection.NotChosen;
+        }
+
+        if (filter is null)
+        {
+            return Selection.Included;
+        }
+
+        var decoded = _codec.Decode(_icd, typeName, message.Body);
+        return decoded.Error is not null || filter.Matches(decoded.Content) ? Selection.Included : Selection.Rejected;
+    }
+
+    private static bool IsComplete(Address address, ITransport transport) =>
+        transport.Description.AddressParts.Where(p => p.Required).All(p => address.Parts.GetValueOrDefault(p.Name, "") != "");
+}
+
+internal enum Selection
+{
+    Included,
+
+    /// <summary>The filter of the user does not match.</summary>
+    Rejected,
+
+    /// <summary>The user did not choose this message.</summary>
+    NotChosen,
+}

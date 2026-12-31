@@ -1,5 +1,5 @@
-using Recorder.Host;
 using Recorder.Host.Api;
+using Recorder.Host;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddRecorder();
@@ -9,6 +9,8 @@ app.UseLocalRequestGuard();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapIcdEndpoints();
+app.MapConnectionEndpoints();
+app.MapRecordingEndpoints();
 app.Run();
 
 /// <summary>Visible for the integration tests.</summary>

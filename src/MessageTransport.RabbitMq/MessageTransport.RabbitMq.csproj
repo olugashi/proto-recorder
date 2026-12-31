@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../MessageTransport.props" />
+  <PropertyGroup>
+    <Description>Receives a copy of the messages of a RabbitMQ broker, and sends messages.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MessageTransport.Abstractions/MessageTransport.Abstractions.csproj" />
+    <PackageReference Include="RabbitMQ.Client" />
+  </ItemGroup>
+</Project>

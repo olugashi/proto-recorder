@@ -1,6 +1,4 @@
-using Recorder.Core.Messages;
-
-namespace Recorder.Core.Ports;
+namespace MessageTransport;
 
 /// <summary>
 /// What the parts of an address mean on one kind of transport. The functions depend only on their parameters, and

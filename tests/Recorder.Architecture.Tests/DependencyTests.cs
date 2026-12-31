@@ -8,15 +8,17 @@ namespace Recorder.Architecture.Tests;
 public class DependencyTests
 {
     private const string Core = "Recorder.Core";
+    private const string Transport = "MessageTransport.Abstractions";
 
     /// <summary>The only packages and projects that each project may use. A new project must be added here on purpose.</summary>
     private static readonly Dictionary<string, string[]> Allowed = new()
     {
-        [Core] = [],
+        [Transport] = [],
+        ["MessageTransport.RabbitMq"] = [Transport, "RabbitMQ.Client"],
+        [Core] = [Transport],
         ["Recorder.Icd"] = [Core, "Google.Protobuf"],
-        ["Recorder.Transports.RabbitMq"] = [Core, "RabbitMQ.Client"],
         ["Recorder.Storage.Sqlite"] = [Core, "Microsoft.Data.Sqlite"],
-        ["Recorder.Host"] = [Core, "Recorder.Icd", "Recorder.Transports.RabbitMq", "Recorder.Storage.Sqlite"],
+        ["Recorder.Host"] = [Core, "Recorder.Icd", "MessageTransport.RabbitMq", "Recorder.Storage.Sqlite"],
     };
 
     private static readonly string Source = Path.Combine(
@@ -41,6 +43,7 @@ public class DependencyTests
 
     [Theory]
     [InlineData(Core, "*.cs")]
+    [InlineData(Transport, "*.cs")]
     [InlineData("recorder-ui/src", "*.ts*")]
     public void Core_and_the_ui_contain_no_name_of_a_transport(string folder, string files)
     {
@@ -58,7 +61,7 @@ public class DependencyTests
         var path = Path.Combine(Source, "Recorder.Host");
         Assert.True(Directory.Exists(path));
         var found = Files(path, "*.cs").Where(f => Path.GetFileName(f) != "Composition.cs")
-            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"Recorder\.(Icd|Transports|Storage)\b"));
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"Recorder\.(Icd|Storage)\b|MessageTransport\.\w"));
         Assert.Empty(found.Select(f => Path.GetRelativePath(Source, f)));
     }
 

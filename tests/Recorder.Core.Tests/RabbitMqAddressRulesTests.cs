@@ -1,4 +1,4 @@
-using Recorder.Transports.RabbitMq;
+using MessageTransport.RabbitMq;
 
 namespace Recorder.Core.Tests;
 

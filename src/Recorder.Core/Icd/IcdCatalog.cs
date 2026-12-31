@@ -1,4 +1,4 @@
-using Recorder.Core.Messages;
+using MessageTransport;
 
 namespace Recorder.Core.Icd;
 
