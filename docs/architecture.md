@@ -44,7 +44,7 @@ interface ITransport
 {
     TransportDescription Description { get; }   // kind, settings, address parts, capabilities
     Address AddressOf(IcdAddress address);
-    bool Matches(Address pattern, Address actual);
+    IAddressRules AddressRules { get; }
     Task<IMessageReceiver> OpenReceiverAsync(ConnectionSettings settings, IReadOnlyList<Address> addresses, CancellationToken ct);
     Task<IMessageSender> OpenSenderAsync(ConnectionSettings settings, CancellationToken ct);
 }
@@ -60,8 +60,10 @@ interface IMessageSender : IAsyncDisposable
 }
 
 interface IRecordingStore { /* create, append a batch, query with a filter and a page, export, import, delete */ }
-interface IIcdLoader     { /* file to IcdCatalog, or the issues */ }
-interface IMessageCodec  { /* recognize, bytes to values, values to bytes */ }
+interface IIcdLoader     { /* file to IcdCatalog, or an issue */ }           // exists
+interface IMessageCodec  { /* bytes to JSON; milestone 5: JSON to bytes */ }  // exists
+interface IAddressRules  { /* match an address with wildcards */ }            // exists, will be a part of ITransport
+interface ICatalogStore  { /* keep the ICD for the next start */ }            // exists
 ```
 
 `TransportDescription` lists the settings (name, type, required, secret) and the address parts. The UI builds the connection form, the address columns and the address filters from it. This is what makes a new transport possible without a change in the UI.
@@ -98,7 +100,9 @@ flowchart LR
 
 ## Decoding without generated classes
 
-`Google.Protobuf` for C# can read definitions, but it cannot create a message from a definition alone. `Recorder.Icd` therefore has its own codec that follows the definitions. See [decision 0002](decisions/0002-decode-from-definitions.md). Its tests compare every type with classes that `protoc` generated.
+`Google.Protobuf` for C# can read definitions, but it cannot create a message from a definition alone (checked with version 3.37.1). `Recorder.Icd` therefore converts an ICD file to an `IcdCatalog`, which is plain data that can be stored as JSON, and has its own codec that follows the catalog. The result is the Protocol Buffers JSON form, as in proto-monitor.
+
+The codec is stricter than the generated classes in two places: it reports damage inside maps and wrappers, and it shows the bytes of an `Any` with an unknown type. A damaged text gives an error, but does not hide the other fields. See [decision 0002](decisions/0002-decode-from-definitions.md). Its tests compare every type with classes that `protoc` generated.
 
 ## RabbitMQ
 
@@ -114,7 +118,7 @@ flowchart LR
 2. Derive a class from the contract tests, and make them pass.
 3. Register it in the composition of the host.
 
-A transport in memory exists from the first milestone. It is used by the tests, and proves that the ports do not depend on RabbitMQ.
+A transport in memory is created together with the first transport, in milestone 2. It is used by the tests, and proves that the ports do not depend on RabbitMQ.
 
 ## Security
 

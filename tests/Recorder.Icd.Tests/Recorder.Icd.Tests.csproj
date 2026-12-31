@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/Recorder.Icd/Recorder.Icd.csproj" />
+    <ProjectReference Include="../SampleIcd/SampleIcd.csproj" />
+    <AssemblyMetadata Include="Package" Value="$(MSBuildProjectDirectory)/../SampleIcd/dist/Bakery.1.0.0.nupkg" />
+    <AssemblyMetadata Include="Definitions" Value="$(MSBuildProjectDirectory)/../../examples/town-bakery/baseline.binpb" />
+  </ItemGroup>
+</Project>

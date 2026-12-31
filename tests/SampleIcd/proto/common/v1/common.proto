@@ -1,0 +1,19 @@
+// Created by proto-icd from an invented ICD.
+
+syntax = "proto3";
+
+package common.v1;
+
+option csharp_namespace = "Bakery.Common.V1";
+
+// Dough in the oven.
+message Dough {
+  // Unit: °C
+  // Minimum: -20
+  // Maximum: 90
+  double core = 1;
+  // Unit: kg
+  // Minimum: 0
+  // Maximum: 5
+  double weight = 2;
+}

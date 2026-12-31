@@ -1,0 +1,86 @@
+syntax = "proto3";
+
+package types.v1;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+option csharp_namespace = "Bakery.Types.V1";
+
+// Every type that proto3 has.
+// Sent by: tester
+message AllTypes {
+  double a_double = 1;
+  float a_float = 2;
+  int32 an_int32 = 3;
+  int64 an_int64 = 4;
+  uint32 a_uint32 = 5;
+  uint64 a_uint64 = 6;
+  sint32 a_sint32 = 7;
+  sint64 a_sint64 = 8;
+  fixed32 a_fixed32 = 9;
+  fixed64 a_fixed64 = 10;
+  sfixed32 an_sfixed32 = 11;
+  sfixed64 an_sfixed64 = 12;
+  bool a_bool = 13;
+  string a_string = 14;
+  bytes some_bytes = 15;
+  Color color = 16;
+  Inner inner = 17;
+
+  optional int32 optional_int32 = 20;
+  optional string optional_string = 21;
+
+  repeated int32 packed = 30;
+  repeated sint64 unpacked = 31 [packed = false];
+  repeated string strings = 32;
+  repeated Inner inners = 33;
+  repeated Color colors = 34;
+  repeated double doubles = 35;
+
+  map<string, Inner> by_name = 40;
+  map<int64, double> by_number = 41;
+  map<bool, Color> by_bool = 42;
+
+  oneof choice {
+    string choice_text = 50;
+    Inner choice_inner = 51;
+    Color choice_color = 52;
+  }
+
+  google.protobuf.Timestamp time = 60;
+  google.protobuf.Duration duration = 61;
+  google.protobuf.Any any = 62;
+  google.protobuf.Struct struct = 63;
+  google.protobuf.Value value = 64;
+  google.protobuf.FieldMask mask = 65;
+  google.protobuf.Empty empty = 66;
+  google.protobuf.Int64Value wrapped_int64 = 67;
+  google.protobuf.StringValue wrapped_string = 68;
+  repeated google.protobuf.Timestamp times = 69;
+
+  // A structure inside a message.
+  message Inner {
+    int32 id = 1;
+    string name = 2;
+    Inner next = 3;
+  }
+
+  enum Color {
+    COLOR_UNSPECIFIED = 0;
+    // The first one.
+    COLOR_RED = 1;
+    COLOR_BLUE = -5;
+  }
+}
+
+// An older version of AllTypes, to create fields that are not in the ICD.
+message OldTypes {
+  double a_double = 1;
+  AllTypes.Inner inner = 17;
+}

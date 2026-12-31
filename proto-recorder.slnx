@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Recorder.Core/Recorder.Core.csproj" />
+    <Project Path="src/Recorder.Host/Recorder.Host.csproj" />
+    <Project Path="src/Recorder.Icd/Recorder.Icd.csproj" />
+    <Project Path="src/Recorder.Transports.RabbitMq/Recorder.Transports.RabbitMq.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Recorder.Architecture.Tests/Recorder.Architecture.Tests.csproj" />
+    <Project Path="tests/Recorder.Core.Tests/Recorder.Core.Tests.csproj" />
+    <Project Path="tests/Recorder.Icd.Tests/Recorder.Icd.Tests.csproj" />
+    <Project Path="tests/SampleIcd/SampleIcd.csproj" />
+  </Folder>
+  <Folder Name="/tests/Integration/">
+    <Project Path="tests/Integration/Recorder.Integration.Tests.csproj" />
+  </Folder>
+</Solution>

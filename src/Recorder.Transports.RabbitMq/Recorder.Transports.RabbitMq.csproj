@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Recorder.Core/Recorder.Core.csproj" />
+  </ItemGroup>
+</Project>

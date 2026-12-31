@@ -1,0 +1,32 @@
+// Created by proto-icd from an invented ICD.
+
+syntax = "proto3";
+
+package oven.v1;
+
+import "common/v1/common.proto";
+
+option csharp_namespace = "Bakery.Oven.V1";
+
+// Current state of an oven.
+// Sent by: oven
+// Received by: display
+// Messages per second: 10
+// Exchange: icd.oven
+// Routing key: oven.reading
+message OvenReading {
+  common.v1.Dough dough = 1;
+  // Temperature of the air.
+  // Unit: °C
+  // Minimum: 0
+  // Maximum: 350
+  double temperature = 2;
+  OvenMode mode = 3;
+}
+
+// What the oven does.
+enum OvenMode {
+  OVEN_MODE_UNSPECIFIED = 0;
+  OVEN_MODE_BAKE = 1;
+  OVEN_MODE_KEEP_WARM = 2;
+}

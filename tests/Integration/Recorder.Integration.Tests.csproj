@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/Recorder.Host/Recorder.Host.csproj" />
+    <!-- Only its package is used. -->
+    <ProjectReference Include="../SampleIcd/SampleIcd.csproj" ReferenceOutputAssembly="false" />
+    <AssemblyMetadata Include="Package" Value="$(MSBuildProjectDirectory)/../SampleIcd/dist/Bakery.1.0.0.nupkg" />
+    <AssemblyMetadata Include="Definitions" Value="$(MSBuildProjectDirectory)/../../examples/town-bakery/baseline.binpb" />
+  </ItemGroup>
+</Project>
