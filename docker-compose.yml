@@ -1,0 +1,23 @@
+services:
+  proto-recorder:
+    build: .
+    image: proto-recorder:latest
+    restart: unless-stopped
+    # Time to end a running recording properly.
+    stop_grace_period: 30s
+    ports:
+      # Only this computer can open the program, because it has no login. For other computers of a trusted network, remove
+      # "127.0.0.1:" and set Hosts below.
+      - "127.0.0.1:5010:5010"
+    # environment:
+    #   # The names or addresses by which other computers open the program, separated by commas.
+    #   Hosts: "recorder.example,192.0.2.10"
+    extra_hosts:
+      # A RabbitMQ on this computer has the host name host.docker.internal in "Connections…", not localhost.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # The ICD, the settings and the recordings. They stay when the container is replaced.
+      - recorder-data:/data
+
+volumes:
+  recorder-data:

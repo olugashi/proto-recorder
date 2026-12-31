@@ -2,7 +2,7 @@
 
 Records the Protocol Buffers messages of a system, and sends them back to investigate what happened.
 
-> **Status: early development.** Loading an ICD and recording from RabbitMQ work. Search, replay and sending follow, in the order of the [roadmap](docs/roadmap.md).
+> **Status: early development.** Loading an ICD, recording from RabbitMQ and searching in recordings work. Replay and sending follow, in the order of the [roadmap](docs/roadmap.md).
 
 It is the third tool of a family:
 
@@ -22,7 +22,31 @@ It is the third tool of a family:
 
 The first version uses RabbitMQ. Another kind of transport is one new project, without a change to the rest.
 
-## Build and run
+## Run with Docker
+
+The program is one Linux image with everything in it. With [Docker](https://docs.docker.com/engine/install/):
+
+```sh
+docker compose up -d --build
+```
+
+Open <http://localhost:5010>, and load an ICD: the NuGet package of a project that proto-icd exported, or its file `baseline.binpb`. There is one in [`examples/town-bakery`](examples/town-bakery).
+
+- **RabbitMQ on the same computer:** its host in "Connections…" is `host.docker.internal`. In the container, `localhost` is the container itself. RabbitMQ accepts its user `guest` only from `localhost`, so use another user.
+- **Data:** the ICD, the settings and the recordings are in the volume `recorder-data`. They stay when a new version replaces the container. `docker compose down -v` deletes them.
+- **Other computers:** at first, only this computer can open the program, because it has no login. See the comments in [`docker-compose.yml`](docker-compose.yml).
+- **Closed network:** every CI run on GitHub has the image as an artifact. Or save it where there is a network, and load it on the other computer:
+
+```sh
+docker save proto-recorder:latest | gzip > proto-recorder.tar.gz
+```
+
+```sh
+docker load -i proto-recorder.tar.gz
+docker compose up -d --no-build
+```
+
+## Build and run from source
 
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js 22](https://nodejs.org/). Then run:
 
@@ -32,7 +56,7 @@ npm run build --prefix src/recorder-ui
 dotnet run --project src/Recorder.Host
 ```
 
-Open <http://127.0.0.1:5010>, and load an ICD: the NuGet package of a project that proto-icd exported, or its file `baseline.binpb`. There is one in [`examples/town-bakery`](examples/town-bakery).
+Open <http://127.0.0.1:5010>.
 
 A NuGet package contains code, and loading it runs that code. Load only packages that you trust. `baseline.binpb` contains no code.
 
@@ -49,6 +73,10 @@ A NuGet package contains code, and loading it runs that code. Load only packages
 3. The screen "Recordings" shows the result. A recording is one file, which can be exported to another computer.
 
 Recording takes no message away from the system. If messages are missing, the recording says so.
+
+### Investigate
+
+Open a recording, and choose what to see with "Message", "Time" and "Value". A click on a value in a message filters by it.
 
 ## Use the transport in other systems
 

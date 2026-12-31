@@ -183,3 +183,13 @@ A developer adds a transport as one new project and one line that registers it.
 ### REC-051: Offline
 
 The program works in a closed network. The only connections are those that the user defined.
+
+### REC-052: Docker image for Linux
+
+The program is delivered as one Linux image. It needs nothing else on the computer except Docker.
+
+- One command starts it, and the UI is at `http://localhost:5010`.
+- The ICD, the settings and the recordings stay when the container is replaced.
+- Stopping the container ends a running recording properly.
+- The program in the container has no root rights, and at first only the same computer can open it.
+- The image can be moved to a closed network as a file.
