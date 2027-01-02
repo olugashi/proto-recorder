@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -51,15 +52,52 @@ jobs:
           name: packages
           path: artifacts/packages/*.nupkg
 
-  image:
+  linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node build/package.mjs linux-x64
+      - run: tar -czf artifacts/ProtoRecorder-linux-x64.tar.gz -C artifacts ProtoRecorder
       - run: docker compose build
-      - run: tests/check-image.sh
-      - run: docker save proto-recorder:latest | gzip > proto-recorder.tar.gz
+      - name: Test the package and the image without a network
+        run: |
+          tests/check-linux.sh artifacts/ProtoRecorder-linux-x64.tar.gz
+          tests/check-image.sh
+      - run: docker save proto-recorder:latest | gzip > artifacts/ProtoRecorder-docker.tar.gz
       - uses: actions/upload-artifact@v4
         with:
-          name: docker-image
-          path: proto-recorder.tar.gz
+          name: ProtoRecorder-Linux
+          path: artifacts/ProtoRecorder-*.tar.gz
+          compression-level: 0
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node build/package.mjs win-x64
+      - name: Create the setup file
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$version" build\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test the setup file
+        # Windows PowerShell, because a clean computer has no other version.
+        shell: powershell
+        run: build/test-installer.ps1 (Get-Item artifacts/ProtoRecorder-Setup.exe).FullName (Get-Item examples/town-bakery/baseline.binpb).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProtoRecorder-Windows
+          path: artifacts/ProtoRecorder-Setup.exe
           compression-level: 0

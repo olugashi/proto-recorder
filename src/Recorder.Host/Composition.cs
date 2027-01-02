@@ -17,6 +17,8 @@ namespace Recorder.Host;
 /// <summary>Connects the ports to their implementations. No other file of the host uses an adapter.</summary>
 internal static class Composition
 {
+    public const string DefaultUrl = "http://127.0.0.1:5010";
+
     /// <summary>A NuGet package of an ICD is usually smaller than 1 MB.</summary>
     public const long MaxUploadBytes = 64 * 1024 * 1024;
 
@@ -25,7 +27,7 @@ internal static class Composition
         if (string.IsNullOrEmpty(builder.Configuration["urls"]) && string.IsNullOrEmpty(builder.Configuration["http_ports"]))
         {
             // Only this computer can connect, unless the user chooses another address.
-            builder.WebHost.UseUrls("http://127.0.0.1:5010");
+            builder.WebHost.UseUrls(DefaultUrl);
         }
 
         builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = MaxUploadBytes);
@@ -42,7 +44,7 @@ internal static class Composition
         });
 
         var data = builder.Configuration["DataFolder"]
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "proto-recorder");
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "proto-recorder");
         builder.Services.AddSingleton<ICatalogStore>(s => new CatalogFile(data, s.GetRequiredService<ILogger<CatalogFile>>()));
         builder.Services.AddSingleton<IIcdLoader, IcdLoader>();
         builder.Services.AddSingleton<IMessageCodec, MessageCodec>();

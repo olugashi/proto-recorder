@@ -203,3 +203,13 @@ The program is delivered as one Linux image. It needs nothing else on the comput
 - Stopping the container ends a running recording properly.
 - The program in the container has no root rights, and at first only the same computer can open it.
 - The image can be moved to a closed network as a file.
+
+### REC-053: Programs for Windows and Linux
+
+The user installs the program on Windows with one setup file, or unpacks one file on Linux (x64). Neither needs Docker, .NET, administrator rights or a network.
+
+- The program opens the browser, and accepts connections only from the same computer.
+- A second start opens the program that already runs.
+- The ICD, the settings and the recordings are in a folder of the user. An update or removing the program does not touch them.
+- Closing the window of the program on Windows ends a running recording properly.
+- CI installs the setup file on Windows, and starts the Linux version in an empty container without a network.

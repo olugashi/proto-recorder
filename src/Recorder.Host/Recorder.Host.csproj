@@ -5,4 +5,11 @@
     <ProjectReference Include="../Recorder.Core/Recorder.Core.csproj" />
     <ProjectReference Include="../Recorder.Icd/Recorder.Icd.csproj" />
   </ItemGroup>
+  <!-- The program that a user installs, see Desktop.cs. -->
+  <PropertyGroup Condition="'$(Desktop)' == 'true'">
+    <AssemblyName>ProtoRecorder</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Desktop)' == 'true'">
+    <RuntimeHostConfigurationOption Include="ProtoRecorder.Desktop" Value="true" />
+  </ItemGroup>
 </Project>
