@@ -12,6 +12,7 @@ app.MapIcdEndpoints();
 app.MapConnectionEndpoints();
 app.MapRecordingEndpoints();
 app.MapSearchEndpoints();
+app.MapReplayEndpoints();
 app.Run();
 
 /// <summary>Visible for the integration tests.</summary>

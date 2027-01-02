@@ -32,14 +32,16 @@ internal static class ConnectionEndpoints
         connection.Name,
         connection.Kind,
         connection.AllowSending,
+        connection.MarkSent,
         connection.Settings,
         StoredSecrets = connections.SecretNamesOf(connection.Id),
     };
 
     /// <param name="Secrets">Only the passwords that the user changed. Null removes one.</param>
     private sealed record ConnectionRequest(
-        string Name, string Kind, bool AllowSending, Dictionary<string, string> Settings, Dictionary<string, string?> Secrets)
+        string Name, string Kind, bool AllowSending, Dictionary<string, string> Settings, Dictionary<string, string?> Secrets,
+        bool MarkSent = true)
     {
-        public ConnectionInput Input => new(Name, Kind, AllowSending, Settings);
+        public ConnectionInput Input => new(Name, Kind, AllowSending, Settings, MarkSent);
     }
 }

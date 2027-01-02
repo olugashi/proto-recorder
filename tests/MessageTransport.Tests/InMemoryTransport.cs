@@ -11,12 +11,27 @@ public sealed class InMemoryTransport : ITransport
     private readonly ConcurrentDictionary<string, bool> _topics = new();
     private readonly List<Receiver> _receivers = [];
     private int _generation;
+    private volatile TaskCompletionSource? _stalled;
 
     public TransportDescription Description { get; } = new("memory", "Memory",
         [new("password", "Password", SettingType.Secret, false)], [new("topic", "Topic", true)],
         [TransportFeature.ConfirmsSending, TransportFeature.KnowsReceivers]);
 
     public IAddressRules AddressRules { get; } = new Rules();
+
+    public TransportMessage WithLabel(TransportMessage message, string name, string? text)
+    {
+        var properties = message.Properties.DeepClone().AsObject();
+        properties.Remove(name);
+        if (text is not null)
+        {
+            properties[name] = text;
+        }
+
+        return message with { Properties = properties };
+    }
+
+    public string? LabelOf(TransportMessage message, string name) => (string?)message.Properties[name];
 
     public void Create(Address address)
     {
@@ -27,6 +42,18 @@ public sealed class InMemoryTransport : ITransport
                 _receivers.ForEach(r => r.Created(address));
             }
         }
+    }
+
+    public int OpenSenders { get; private set; }
+
+    /// <summary>Connections are not opened and messages do not arrive, until <see cref="Resume"/>.</summary>
+    public void Stall() => _stalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void Resume()
+    {
+        var stalled = _stalled;
+        _stalled = null;
+        stalled?.TrySetResult();
     }
 
     public void Break()
@@ -57,6 +84,12 @@ public sealed class InMemoryTransport : ITransport
     public async Task<IMessageSender> OpenSenderAsync(ConnectionSettings settings, CancellationToken ct)
     {
         await TestAsync(settings, ct);
+        if (_stalled is { } stalled)
+        {
+            await stalled.Task.WaitAsync(ct);
+        }
+
+        OpenSenders++;
         return new Sender(this, _generation);
     }
 
@@ -69,8 +102,16 @@ public sealed class InMemoryTransport : ITransport
 
     private sealed class Sender(InMemoryTransport transport, int generation) : IMessageSender
     {
-        public Task<SendResult> SendAsync(TransportMessage message, CancellationToken ct)
+        public bool IsOpen => transport._generation == generation;
+
+        /// <summary>A stall ignores the token, as a bad transport does.</summary>
+        public async Task<SendResult> SendAsync(TransportMessage message, CancellationToken ct)
         {
+            if (transport._stalled is { } stalled)
+            {
+                await stalled.Task;
+            }
+
             lock (transport._receivers)
             {
                 if (transport._generation != generation)
@@ -80,15 +121,19 @@ public sealed class InMemoryTransport : ITransport
 
                 if (!transport._topics.ContainsKey(message.Address.Parts["topic"]))
                 {
-                    return Task.FromResult(new SendResult(SendStatus.Refused, "The topic does not exist."));
+                    return new SendResult(SendStatus.Refused, "The topic does not exist.");
                 }
 
                 var count = transport._receivers.Count(r => r.Receive(message));
-                return Task.FromResult(new SendResult(count > 0 ? SendStatus.Accepted : SendStatus.NoReceiver));
+                return new SendResult(count > 0 ? SendStatus.Accepted : SendStatus.NoReceiver);
             }
         }
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public ValueTask DisposeAsync()
+        {
+            transport.OpenSenders--;
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class Receiver : IMessageReceiver

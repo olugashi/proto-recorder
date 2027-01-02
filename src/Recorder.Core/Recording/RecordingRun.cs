@@ -185,6 +185,11 @@ internal sealed class RecordingRun
             _counters.Rejected(typeName);
         }
 
+        if (selection == Selection.Replayed)
+        {
+            _counters.Replayed();
+        }
+
         if (selection != Selection.Included)
         {
             return;

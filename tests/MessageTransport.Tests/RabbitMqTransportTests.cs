@@ -176,6 +176,31 @@ public class RabbitMqTransportTests : TransportContractTests
         Assert.Single(await StopAndRead(receiver));
     }
 
+    /// <summary>A replay that was stopped must not go on when a slow broker reads again.</summary>
+    [Fact]
+    public async Task A_closed_sender_sends_nothing_more()
+    {
+        await using var environment = await RabbitMqEnvironment.StartAsync();
+        var address = environment.NewAddress();
+        await environment.CreateAsync(address);
+        var queue = (await environment.Channel.QueueDeclareAsync()).QueueName;
+        await environment.Channel.QueueBindAsync(queue, address.Parts["exchange"], "#");
+        var sender = await environment.Transport.OpenSenderAsync(environment.Settings, default);
+        await sender.SendAsync(Message(address, 0), default);
+
+        environment.Proxy.Stall(true);
+        var sending = Enumerable.Range(0, 100).Select(_ => sender.SendAsync(new TransportMessage(address, null, [], new byte[500_000]), default)).ToList();
+        await Task.Delay(200);
+        await sender.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        environment.Proxy.Stall(false);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => Task.WhenAll(sending).WaitAsync(TimeSpan.FromSeconds(10)));
+        await Task.Delay(1000);
+
+        // Only what was already in the buffers of the network.
+        Assert.InRange(await environment.Channel.MessageCountAsync(queue), 1u, 40u);
+    }
+
     [Fact]
     public async Task Nothing_remains_on_the_broker()
     {

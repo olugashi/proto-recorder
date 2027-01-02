@@ -120,7 +120,7 @@ internal static class RecordingFile
         {
             ReadInfo(connection, "", 0);
             var icd = ReadIcd(connection);
-            return IsComplete(icd) && Texts(connection, "SELECT name FROM type").All(name => icd.Types.ContainsKey(name)) && Texts(connection, "SELECT parts FROM address").All(text => IsComplete(ReadAddress(text)))
+            return IsComplete(icd) && Texts(connection, "SELECT name FROM type").All(name => name != "" && icd.Types.ContainsKey(name)) && Texts(connection, "SELECT parts FROM address").All(text => IsComplete(ReadAddress(text)))
                 && Texts(connection, "SELECT properties FROM message").All(text => ReadProperties(text) is not null) ? null : "import-damaged";
         }
         catch (Exception ex) when (ex is JsonException or ArgumentOutOfRangeException)

@@ -19,9 +19,10 @@ interface Props {
   icd: Icd;
   parts: AddressPart[];
   session: RecordSession;
+  canSend: boolean;
 }
 
-export function ChoicePanel({ icd, parts, session }: Props) {
+export function ChoicePanel({ icd, parts, session, canSend }: Props) {
   const { choice, setChoice, wrongFilters, view } = session;
   const [addressFor, setAddressFor] = useState<IcdMessage | null>(null);
   const shown = searchMessages(icd.messages, view.search);
@@ -80,6 +81,8 @@ export function ChoicePanel({ icd, parts, session }: Props) {
         addresses={choice.other}
         parts={parts}
         onChange={(other) => setChoice((old) => ({ ...old, other }))}
+        includeReplayed={canSend ? (choice.includeReplayed ?? false) : null}
+        onIncludeReplayed={(includeReplayed) => setChoice((old) => ({ ...old, includeReplayed }))}
       />
       {addressFor && (
         <AddressDialog

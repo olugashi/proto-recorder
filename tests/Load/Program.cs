@@ -4,6 +4,9 @@
 //
 // Creates a recording with many messages, for REC-020:
 // dotnet run -c Release --project tests/Load -- generate <data folder> <file of the ICD> <messages>
+//
+// Measures REC-031 with the newest recording, which must be a generated one (100 messages per second at factor 1):
+// dotnet run -c Release --project tests/Load -- replay <address of the program> <factor>
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -16,6 +19,11 @@ if (args[0] == "generate")
 {
     Generator.Run(args[1], args[2], int.Parse(args[3]));
     return 0;
+}
+
+if (args[0] == "replay")
+{
+    return await ReplayCheck.RunAsync(args[1], double.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture));
 }
 
 var (url, rate, seconds, size) = (args[0], int.Parse(args[1]), int.Parse(args[2]), args.Length > 3 ? int.Parse(args[3]) : 1024);

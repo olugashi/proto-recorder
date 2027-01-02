@@ -50,7 +50,7 @@ The code is the definition. This is an overview:
 | --- | --- |
 | Ports and adapters | RabbitMQ is only the first transport, and tests must run without a broker |
 | Provider, found by its kind | The user chooses the transport at run time |
-| Strategy for the replay timing | Four ways of timing with the same start, pause and stop |
+| Strategy for the replay timing | Three ways of timing with the same start, pause and stop |
 | Explicit states of a session | Start, pause, stop and a broken connection can happen at the same time |
 | One syntax tree for filters | The form, the text, recording, search and replay must give the same result |
 
@@ -75,6 +75,7 @@ flowchart LR
 - A plan is calculated first: the filter, the destination and the timing give the messages in order. The summary for the user and the replay use the same plan.
 - The time of each message is calculated from the start, not from the previous message, so that delays do not add up. Time comes from `TimeProvider`, so tests do not wait.
 - One guard in Core opens every sender, for a replay and for a single message. It checks "Allow sending" and writes the history. No other code calls `OpenSenderAsync`, and an architecture test checks this.
+- At most 100 messages or 16 MB are on their way without a result. They cannot be called back after a pause or a stop. When the sender is closed, it cuts the connection if the broker does not read, because the client library would go on sending.
 
 ## Decoding without generated classes
 

@@ -6,7 +6,7 @@ import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getPosition, getRecording } from '../../api/investigate';
-import type { OpenRecording } from '../../api/types';
+import type { Icd, OpenRecording, ReplaySource } from '../../api/types';
 import { timeCondition, withCondition } from '../../model/condition';
 import { formatDateTime, formatSeconds, secondsBetween } from '../../model/format';
 import { failureText } from '../../model/issues';
@@ -28,9 +28,11 @@ interface Props {
   investigation: Investigation;
   onChange: (change: Change) => void;
   onBack: () => void;
+  /** The ICD is the one of the recording. */
+  onReplay: (source: ReplaySource, icd: Icd) => void;
 }
 
-export function InvestigateScreen({ id, investigation, onChange, onBack }: Props) {
+export function InvestigateScreen({ id, investigation, onChange, onBack, onReplay }: Props) {
   const [open, setOpen] = useState<OpenRecording | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,17 +72,19 @@ export function InvestigateScreen({ id, investigation, onChange, onBack }: Props
         <LinearProgress aria-label={texts.loading} />
       </Box>
     );
-  return <Recorded id={id} open={open} back={back} investigation={investigation} onChange={onChange} />;
+  return (
+    <Recorded id={id} open={open} back={back} investigation={investigation} onChange={onChange} onReplay={onReplay} />
+  );
 }
 
-interface RecordedProps extends Pick<Props, 'id' | 'investigation' | 'onChange'> {
+interface RecordedProps extends Pick<Props, 'id' | 'investigation' | 'onChange' | 'onReplay'> {
   open: OpenRecording;
   back: React.ReactNode;
 }
 
 const firstMessage: Selection = { index: 0, number: null };
 
-function Recorded({ id, open, back, investigation, onChange }: RecordedProps) {
+function Recorded({ id, open, back, investigation, onChange, onReplay }: RecordedProps) {
   const { recording, icd, types, gaps } = open;
   const { conditions, columns } = investigation;
   const fields = useMemo(() => fieldPaths(icd, types), [icd, types]);
@@ -136,6 +140,14 @@ function Recorded({ id, open, back, investigation, onChange }: RecordedProps) {
           </Typography>
         ))}
         <RecordingMarks recording={recording} current={false} />
+        <Button
+          variant="outlined"
+          sx={{ ml: 'auto' }}
+          disabled={!status?.done || !!status.problem || matches === 0}
+          onClick={() => onReplay({ recordingId: id, conditions, number: null }, icd)}
+        >
+          {texts.replayButton}
+        </Button>
       </Box>
       {empty ? (
         <Centered>
@@ -202,6 +214,7 @@ function Recorded({ id, open, back, investigation, onChange }: RecordedProps) {
                   message={state.message}
                   hasPrevious={selected.index > 0}
                   hasNext={selected.index < matches - 1}
+                  onReplay={() => onReplay({ recordingId: id, conditions: [], number: state.message!.number }, icd)}
                   onStep={(by) => setSelected((old) => ({ index: old.index + by, number: old.number }))}
                   onFilter={(condition) => changeConditions((old) => withCondition(old, condition))}
                   onColumn={(path) => {

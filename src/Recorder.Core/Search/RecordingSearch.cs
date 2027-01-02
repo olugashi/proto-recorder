@@ -50,6 +50,11 @@ internal sealed class RecordingSearch
     /// <summary>Without a condition, nothing must be searched.</summary>
     private bool IsAll => _filters.Count == 0;
 
+    /// <summary>Ends when all matches are known. It never fails: a problem is in <see cref="Status"/>.</summary>
+    public Task Completion => _running;
+
+    public IRecordingReader Reader => _reader;
+
     public Task StopAsync()
     {
         _stop.Cancel();
@@ -63,9 +68,12 @@ internal sealed class RecordingSearch
 
         // The content is always needed, to show what is damaged.
         var parts = paths.Aggregate(MessageParts.Body, (all, path) => all | MessageFilter.PartsFor(path));
-        var messages = IsAll ? _reader.Read(from + 1, count, parts) : _reader.Read(_matches.Slice(from, count), parts);
-        return new RowPage(from, [.. messages.Select((m, i) => RowOf(from + i, m, paths))]);
+        return new RowPage(from, [.. Read(from, count, parts).Select((m, i) => RowOf(from + i, m, paths))]);
     }
+
+    /// <summary>Reads matches, one at a time. The first one has the index 0.</summary>
+    public IEnumerable<StoredMessage> Read(long from, int count, MessageParts parts) =>
+        IsAll ? _reader.Read(from + 1, count, parts) : _reader.Read(_matches.Slice(from, count), parts);
 
     public Position PositionOf(DateTimeOffset time) => new(IndexOf(_reader.FirstAt([time])[0]));
 

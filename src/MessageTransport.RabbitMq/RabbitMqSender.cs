@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using RabbitMQ.Client.Exceptions;
@@ -10,7 +11,10 @@ namespace MessageTransport.RabbitMq;
 /// </summary>
 internal sealed class RabbitMqSender : IMessageSender
 {
+    private static readonly TimeSpan CloseTime = TimeSpan.FromSeconds(3);
+
     private readonly IConnection _connection;
+    private readonly IReadOnlyList<Socket> _sockets;
 
     /// <summary>One message is published at a time, so the order and the sequence numbers are right.</summary>
     private readonly SemaphoreSlim _publishing = new(1);
@@ -20,11 +24,14 @@ internal sealed class RabbitMqSender : IMessageSender
     private readonly SortedDictionary<ulong, Pending> _pending = [];
     private IChannel? _channel;
 
-    private RabbitMqSender(IConnection connection) => _connection = connection;
+    private RabbitMqSender(IConnection connection, IReadOnlyList<Socket> sockets) => (_connection, _sockets) = (connection, sockets);
+
+    public bool IsOpen => _connection.IsOpen;
 
     public static async Task<RabbitMqSender> OpenAsync(ConnectionSettings settings, CancellationToken ct)
     {
-        var sender = new RabbitMqSender(await RabbitMqTransport.ConnectAsync(settings, "send", ct));
+        var sockets = new List<Socket>();
+        var sender = new RabbitMqSender(await RabbitMqTransport.ConnectAsync(settings, "send", ct, sockets.Add), sockets);
         try
         {
             await sender.OpenChannelAsync(ct);
@@ -87,12 +94,39 @@ internal sealed class RabbitMqSender : IMessageSender
 
     public async ValueTask DisposeAsync()
     {
+        try
+        {
+            await _connection.CloseAsync(CloseTime);
+        }
+        catch (Exception)
+        {
+            // A broker that reads nothing does not let it close, and the client would still send what it has in its queue.
+            foreach (var socket in _sockets)
+            {
+                Cut(socket);
+            }
+        }
+
         if (_channel is not null)
         {
             await _channel.DisposeAsync();
         }
 
         await _connection.DisposeAsync();
+    }
+
+    private static void Cut(Socket socket)
+    {
+        try
+        {
+            socket.LingerState = new LingerOption(true, 0);
+        }
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+        {
+            // It is closed already.
+        }
+
+        socket.Dispose();
     }
 
     /// <summary>

@@ -4,6 +4,7 @@ using Recorder.Core.Filters;
 using Recorder.Core.Icd;
 using Recorder.Core.Ports;
 using Recorder.Core.Recording;
+using Recorder.Core.Replay;
 using Recorder.Core.Search;
 
 namespace Recorder.Host.Api;
@@ -31,13 +32,23 @@ internal static class RecordingEndpoints
         app.MapGet("/api/recordings", (IRecordingStore store) => store.List());
 
         // These need the file for themselves. The UI starts a search again if it needs one.
-        app.MapPatch("/api/recordings/{id}", async (string id, DescriptionRequest request, IRecordingStore store, SearchService searches) =>
+        app.MapPatch("/api/recordings/{id}", async (string id, DescriptionRequest request, IRecordingStore store, SearchService searches, ReplayService replays) =>
         {
+            if (replays.IsReading(id))
+            {
+                return Answers.Of(new Issue("recording-in-use"));
+            }
+
             await searches.StopAllAsync(id);
             return Answers.Of(store.Update(id, request.Name, request.Description));
         });
-        app.MapDelete("/api/recordings/{id}", async (string id, IRecordingStore store, SearchService searches) =>
+        app.MapDelete("/api/recordings/{id}", async (string id, IRecordingStore store, SearchService searches, ReplayService replays) =>
         {
+            if (replays.IsReading(id))
+            {
+                return Answers.Of(new Issue("recording-in-use"));
+            }
+
             await searches.StopAllAsync(id);
             return Answers.Of(store.Delete(id));
         });

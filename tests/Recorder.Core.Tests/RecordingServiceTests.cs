@@ -74,6 +74,21 @@ public sealed class RecordingServiceTests : IAsyncLifetime
         Assert.Single(_store.Messages);
     }
 
+    /// <summary>REC-032.</summary>
+    [Theory]
+    [InlineData(false, 1, 1)]
+    [InlineData(true, 2, 0)]
+    public async Task Messages_that_this_program_sent_are_left_out_unless_wanted(bool include, int recorded, int replayed)
+    {
+        await Start(new RecordingPlan([new PlannedMessage(Reading)], [], include));
+        await Send("oven", "{}");
+        await _sender.SendAsync(Sending.SentMark.Add(new TransportMessage(TestIcd.Topic("oven"), null, [], "{}"u8.ToArray()), _transport), default);
+
+        var status = await _service.StopAsync();
+
+        Assert.Equal((recorded, replayed), (status.Messages, status.Replayed));
+    }
+
     [Fact]
     public async Task Other_traffic_is_recorded_without_a_type()
     {

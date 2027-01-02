@@ -13,13 +13,16 @@ import { useInvestigations } from './components/investigate/useInvestigations';
 import { IdentityDialog, TrustDialog } from './components/LoadDialogs';
 import { RecordingsScreen } from './components/RecordingsScreen';
 import { RecordScreen } from './components/RecordScreen';
+import { ReplayDialog } from './components/ReplayDialog';
+import { ReplayScreen } from './components/ReplayScreen';
 import { useConnections } from './components/useConnections';
 import { useFileDrop } from './components/useFileDrop';
 import { useIcd } from './components/useIcd';
 import { useListView } from './components/useListView';
-import { useRecorder } from './components/useRecorder';
+import { useRecorder, useReplay } from './components/useRecorder';
 import { useRecordSession } from './components/useRecordSession';
 import { useScreen } from './components/useScreen';
+import type { Icd, ReplaySource } from './api/types';
 import { texts } from './texts';
 
 export function App() {
@@ -31,6 +34,8 @@ export function App() {
   const view = useListView();
   const connections = useConnections();
   const recorder = useRecorder();
+  const replay = useReplay();
+  const [replaying, setReplaying] = useState<{ source: ReplaySource; icd: Icd } | null>(null);
   const session = useRecordSession(icd);
   const input = useRef<HTMLInputElement>(null);
 
@@ -47,6 +52,7 @@ export function App() {
         busy={busy}
         screen={screen}
         status={recorder.status}
+        replay={replay.status}
         onScreen={setScreen}
         onConnections={() => setConnectionsOpen(true)}
         onLoad={openDialog}
@@ -109,9 +115,20 @@ export function App() {
             investigation={investigations.of(recordingId)}
             onChange={(change) => investigations.change(recordingId, change)}
             onBack={() => setScreen('recordings')}
+            onReplay={(source, icd) => setReplaying({ source, icd })}
           />
         ) : screen === 'recordings' ? (
           <RecordingsScreen status={recorder.status} onRecord={() => setScreen('record')} onOpen={openRecording} />
+        ) : screen === 'replay' ? (
+          <ReplayScreen
+            icd={icd}
+            transports={connections.transports}
+            status={replay.status}
+            unanswered={replay.unanswered}
+            onStatus={replay.update}
+            onOpen={openRecording}
+            onRecordings={() => setScreen('recordings')}
+          />
         ) : (
           <IcdScreen
             icd={icd}
@@ -124,7 +141,30 @@ export function App() {
           />
         )}
       </Box>
-      {connectionsOpen && <ConnectionsDialog data={connections} onClose={() => setConnectionsOpen(false)} />}
+      {replaying && (
+        <ReplayDialog
+          source={replaying.source}
+          icd={replaying.icd}
+          connections={connections}
+          onConnections={() => setConnectionsOpen(true)}
+          onClose={() => setReplaying(null)}
+          onStarted={(status) => {
+            replay.update(status);
+            setReplaying(null);
+            setScreen('replay');
+          }}
+        />
+      )}
+      {/* After the replay dialog, so that it opens above it. */}
+      {connectionsOpen && (
+        <ConnectionsDialog
+          data={connections}
+          onClose={() => {
+            setConnectionsOpen(false);
+            void connections.reload();
+          }}
+        />
+      )}
       {question?.kind === 'trust' && <TrustDialog onCancel={closeQuestion} onConfirm={() => void upload(question.file)} />}
       {question?.kind === 'identity' && (
         <IdentityDialog onCancel={closeQuestion} onConfirm={(identity) => void upload(question.file, identity)} />

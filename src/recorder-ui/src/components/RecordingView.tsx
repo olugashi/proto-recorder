@@ -18,6 +18,7 @@ import { failureText, issueText } from '../model/issues';
 import { tableRows } from '../model/table';
 import { gapDurationText } from '../model/gap';
 import { texts } from '../texts';
+import { Figure, Figures } from './Figure';
 
 const shownGaps = 5;
 
@@ -29,19 +30,6 @@ interface Props {
   onStopped: (status: RecorderStatus) => void;
   onOpen: (id: string) => void;
   onNew: () => void;
-}
-
-function Figure({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <Typography component="dt" variant="caption" color="text.secondary">
-        {label}
-      </Typography>
-      <Typography component="dd" variant="h6" sx={{ m: 0, fontVariantNumeric: 'tabular-nums' }}>
-        {value}
-      </Typography>
-    </div>
-  );
 }
 
 function gapText(gap: Gap): string {
@@ -124,12 +112,13 @@ export function RecordingView(props: Props) {
         </Alert>
       )}
 
-      <Box component="dl" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 5, rowGap: 1, m: 0 }}>
+      <Figures>
         <Figure label={texts.duration} value={formatDuration(status.duration)} />
         <Figure label={texts.messagesCount} value={formatCount(status.messages)} />
         <Figure label={texts.size} value={formatSize(status.fileSize)} />
         {filtered && <Figure label={texts.rejected} value={formatCount(status.rejected)} />}
-      </Box>
+      </Figures>
+      {status.replayed > 0 && <Typography variant="body2">{texts.leftOut(status.replayed)}</Typography>}
 
       <TableContainer component={Paper} variant="outlined">
         <Table size="small" aria-label={texts.recordedMessages}>

@@ -12,7 +12,7 @@ internal static class Answers
     {
         null => Results.NoContent(),
         { Code: "connection-missing" or "recording-missing" or "search-missing" or "message-missing" } => Results.Json(issue, statusCode: StatusCodes.Status404NotFound),
-        { Code: "icd-in-use" or "recording-running" or "recording-in-use" } => Results.Json(issue, statusCode: StatusCodes.Status409Conflict),
+        { Code: "icd-in-use" or "recording-running" or "recording-in-use" or "replay-running" or "replay-not-running" } => Results.Json(issue, statusCode: StatusCodes.Status409Conflict),
         _ => Results.Json(issue, statusCode: StatusCodes.Status422UnprocessableEntity),
     };
 }

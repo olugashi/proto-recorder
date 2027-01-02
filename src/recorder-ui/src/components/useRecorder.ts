@@ -1,18 +1,25 @@
 import { useEffect, useState } from 'react';
 import { getRecorder } from '../api/recorder';
-import type { RecorderStatus } from '../api/types';
+import { getReplay } from '../api/replay';
+import type { RecorderStatus, ReplayStatus } from '../api/types';
 
 export const pollMilliseconds = 500;
 
+const recorderIdle = (status: RecorderStatus) => status.state === 'Stopped';
+const replayIdle = (status: ReplayStatus) => status.state === 'Ended';
+
+export const useRecorder = () => usePolled(getRecorder, recorderIdle);
+export const useReplay = () => usePolled(getReplay, replayIdle);
+
 /**
- * The status of the recorder. It is read again and again while a recording runs, one request after the other, and also
- * until the server answered once.
+ * A status of the server. It is read again and again while something runs, one request after the other, and also until
+ * the server answered once. Both arguments must not change.
  */
-export function useRecorder() {
-  const [status, setStatus] = useState<RecorderStatus | null>(null);
+function usePolled<T>(get: () => Promise<T>, idle: (status: T) => boolean) {
+  const [status, setStatus] = useState<T | null>(null);
   /** The last request failed. The status is the one before. */
   const [unanswered, setUnanswered] = useState(false);
-  const active = status?.state !== 'Stopped';
+  const active = status === null || !idle(status);
 
   useEffect(() => {
     if (!active) return;
@@ -20,7 +27,7 @@ export function useRecorder() {
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const next = await getRecorder();
+        const next = await get();
         if (ended) return;
         setStatus(next);
         setUnanswered(false);
@@ -35,9 +42,9 @@ export function useRecorder() {
       ended = true;
       clearTimeout(timer);
     };
-  }, [active]);
+  }, [active, get]);
 
-  const update = (next: RecorderStatus) => {
+  const update = (next: T) => {
     setStatus(next);
     setUnanswered(false);
   };

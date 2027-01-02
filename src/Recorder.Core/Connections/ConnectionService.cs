@@ -45,7 +45,7 @@ public sealed class ConnectionService(IEnumerable<ITransport> transports, ISetti
 
             var description = _transports[input.Kind].Description;
             var connection = new Connection(id ?? Guid.NewGuid().ToString("N"), name, input.Kind, input.AllowSending,
-                input.Settings.Where(s => description.Settings.Any(d => d.Name == s.Key && d.Type != SettingType.Secret)).ToDictionary());
+                input.Settings.Where(s => description.Settings.Any(d => d.Name == s.Key && d.Type != SettingType.Secret)).ToDictionary(), input.MarkSent);
             if (index < 0)
             {
                 connections.Add(connection);
@@ -154,4 +154,4 @@ public sealed class ConnectionService(IEnumerable<ITransport> transports, ISetti
     }
 }
 
-public sealed record ConnectionInput(string Name, string Kind, bool AllowSending, IReadOnlyDictionary<string, string> Settings);
+public sealed record ConnectionInput(string Name, string Kind, bool AllowSending, IReadOnlyDictionary<string, string> Settings, bool MarkSent = true);

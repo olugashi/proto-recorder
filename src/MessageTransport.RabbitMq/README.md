@@ -41,5 +41,6 @@ await foreach (var received in receiver.ReadAsync(ct))
 ## Sending
 
 - `Accepted`: the broker confirmed the message. `NoReceiver`: no queue receives this address. `Refused`: for example, the exchange does not exist. `NotConfirmed`: the broker did not say what happened, so the message can have arrived.
-- When the connection breaks, `SendAsync` throws a `TransportException`. Open a new sender.
+- When the connection breaks, `SendAsync` throws a `TransportException`. Open a new sender. `IsOpen` is false even if nothing is being sent.
+- `WithLabel` adds a header to a message, and `LabelOf` reads it from a received one.
 - The AMQP property `user-id` is not sent, because the broker refuses it for another user.

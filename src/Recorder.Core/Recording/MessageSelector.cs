@@ -2,6 +2,7 @@ using MessageTransport;
 using Recorder.Core.Filters;
 using Recorder.Core.Icd;
 using Recorder.Core.Ports;
+using Recorder.Core.Sending;
 
 namespace Recorder.Core.Recording;
 
@@ -16,6 +17,9 @@ internal sealed class MessageSelector
 
     private MessageSelector(IcdCatalog icd, IMessageCodec codec, MessageRecognizer recognizer) =>
         (_icd, _codec, _recognizer, _messages) = (icd, codec, recognizer, icd.Messages.ToDictionary(m => m.TypeName));
+
+    /// <summary>Says for a message that this program sent that it is left out.</summary>
+    public required Predicate<TransportMessage> LeavesOut { get; init; }
 
     /// <summary>The addresses to receive.</summary>
     public required IReadOnlyList<Address> Addresses { get; init; }
@@ -63,6 +67,7 @@ internal sealed class MessageSelector
         var recognizer = new MessageRecognizer(icd with { Messages = [.. messages.Values] }, transport.AddressRules);
         var selector = new MessageSelector(icd, codec, recognizer)
         {
+            LeavesOut = plan.IncludeReplayed ? _ => false : message => SentMark.IsOn(message, transport),
             Addresses = [.. filters.Keys.Select(name => messages[name].Address!).Concat(plan.OtherAddresses).Distinct()],
         };
         foreach (var (name, filter) in filters)
@@ -78,6 +83,12 @@ internal sealed class MessageSelector
     /// </summary>
     public Selection Select(DateTimeOffset time, TransportMessage message, out string? typeName)
     {
+        if (LeavesOut(message))
+        {
+            typeName = null;
+            return Selection.Replayed;
+        }
+
         typeName = _recognizer.Recognize(message.Address, message.TypeHint).Message?.TypeName;
         if (typeName is null)
         {
@@ -109,6 +120,9 @@ internal enum Selection
 
     /// <summary>The filter of the user does not match.</summary>
     Rejected,
+
+    /// <summary>This program sent it, and the user does not want such messages.</summary>
+    Replayed,
 
     /// <summary>The user did not choose this message.</summary>
     NotChosen,

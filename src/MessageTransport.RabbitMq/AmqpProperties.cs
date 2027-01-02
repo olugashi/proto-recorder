@@ -100,6 +100,30 @@ internal static class AmqpProperties
         return result;
     }
 
+    public static JsonObject WithHeader(JsonObject properties, string name, string? text)
+    {
+        var result = properties.DeepClone().AsObject();
+        if (result[Headers] is not JsonObject headers)
+        {
+            result[Headers] = headers = [];
+        }
+
+        headers.Remove(name);
+        if (text is not null)
+        {
+            headers[name] = text;
+        }
+        else if (headers.Count == 0)
+        {
+            result.Remove(Headers);
+        }
+
+        return result;
+    }
+
+    public static string? HeaderOf(JsonObject properties, string name) =>
+        properties[Headers] is JsonObject headers && headers[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
     private static JsonObject Table(IEnumerable<KeyValuePair<string, object?>> table)
     {
         var result = new JsonObject();

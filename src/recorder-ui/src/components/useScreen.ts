@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export const screens = ['icd', 'record', 'recordings'] as const;
+export const screens = ['icd', 'record', 'recordings', 'replay'] as const;
 export type Screen = (typeof screens)[number];
 
 const recordingHash = '#/recordings/';

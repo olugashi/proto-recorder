@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Exceptions;
 
@@ -36,6 +37,11 @@ public sealed class RabbitMqTransport : ITransport
 
     public IAddressRules AddressRules { get; } = new RabbitMqAddressRules();
 
+    public TransportMessage WithLabel(TransportMessage message, string name, string? text) =>
+        message with { Properties = AmqpProperties.WithHeader(message.Properties, name, text) };
+
+    public string? LabelOf(TransportMessage message, string name) => AmqpProperties.HeaderOf(message.Properties, name);
+
     public async Task TestAsync(ConnectionSettings settings, CancellationToken ct)
     {
         await using var connection = await ConnectAsync(settings, "test", ct);
@@ -49,7 +55,9 @@ public sealed class RabbitMqTransport : ITransport
     public async Task<IMessageSender> OpenSenderAsync(ConnectionSettings settings, CancellationToken ct) =>
         await RabbitMqSender.OpenAsync(settings, ct);
 
-    internal static async Task<IConnection> ConnectAsync(ConnectionSettings settings, string purpose, CancellationToken ct)
+    /// <param name="opened">Is called with each socket that the client opens, or null.</param>
+    internal static async Task<IConnection> ConnectAsync(
+        ConnectionSettings settings, string purpose, CancellationToken ct, Action<Socket>? opened = null)
     {
         try
         {
@@ -70,6 +78,16 @@ public sealed class RabbitMqTransport : ITransport
                 ContinuationTimeout = AnswerTime,
                 Ssl = new SslOption(settings[Host], enabled: settings[Tls] == "true"),
             };
+            if (opened is not null)
+            {
+                factory.SocketFactory = family =>
+                {
+                    var client = ConnectionFactoryBase.DefaultSocketFactory(family);
+                    opened(client.Client);
+                    return client;
+                };
+            }
+
             return await factory.CreateConnectionAsync(ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)

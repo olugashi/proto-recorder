@@ -139,6 +139,15 @@ export function ConnectionForm({ transports, connection, onChanged }: Props) {
         />
         <FormHelperText sx={{ mt: 0 }}>{texts.allowSendingHelp}</FormHelperText>
       </div>
+      {form.allowSending && (
+        <div>
+          <FormControlLabel
+            label={texts.markSent}
+            control={<Switch checked={form.markSent} onChange={(e) => change({ markSent: e.target.checked })} />}
+          />
+          <FormHelperText sx={{ mt: 0 }}>{texts.markSentHelp}</FormHelperText>
+        </div>
+      )}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Button
           variant="outlined"

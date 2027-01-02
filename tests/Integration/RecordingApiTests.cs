@@ -68,6 +68,55 @@ public class RecordingApiTests
         Assert.Null((string?)(await host.Client.GetFromJsonAsync<JsonNode>("/api/recorder"))!["id"]);
     }
 
+    /// <summary>REC-030 to REC-032: what is replayed is identical to the original, and is recognized.</summary>
+    [Fact]
+    public async Task A_recording_is_replayed()
+    {
+        await using var system = await StartSystem();
+        await using var host = await StartHost();
+        var connection = await Connect(host);
+        await Post(host, "/api/recorder/start", Plan(connection, null));
+        await system.Send(Temperature(250), 300);
+        await system.Send(Temperature(100), 2);
+        await Post(host, "/api/recorder/stop", null);
+        var recording = (string)(await host.Client.GetFromJsonAsync<JsonArray>("/api/recordings"))!.Single()!["id"]!;
+
+        var summary = await Post(host, "/api/replay/summary", new JsonObject { ["recordingId"] = recording, ["conditions"] = new JsonArray("temperature > 200") });
+        Assert.Equal((300L, _exchange), ((long)summary["types"]![0]!["messages"]!, (string)summary["types"]![0]!["addresses"]![0]!["address"]!["parts"]!["exchange"]!));
+        var request = new JsonObject
+        {
+            ["summaryId"] = summary["id"]!.DeepClone(), ["connectionId"] = connection, ["connectionName"] = "Test", ["messages"] = 300,
+            ["connectionSettings"] = (await host.Client.GetFromJsonAsync<JsonArray>("/api/connections"))![0]!["settings"]!.DeepClone(),
+            ["includeUnrecognized"] = false, ["timing"] = new JsonObject { ["mode"] = "Rate", ["rate"] = 300 }, ["replacements"] = new JsonArray(),
+        };
+        Assert.Equal("sending-not-allowed", (string)(await Post(host, "/api/replay/start", request))["code"]!);
+
+        var allowed = Connection();
+        allowed["allowSending"] = true;
+        (await host.Client.PutAsJsonAsync($"/api/connections/{connection}", allowed)).EnsureSuccessStatusCode();
+        var plan = Plan(connection, null);
+        plan["plan"]!["includeReplayed"] = true;
+        await Post(host, "/api/recorder/start", plan);
+        Assert.Equal("Running", (string)(await Post(host, "/api/replay/start", request))["state"]!);
+        Assert.Equal("Paused", (string)(await Post(host, "/api/replay/pause", null))["state"]!);
+        Assert.Equal(HttpStatusCode.Conflict, (await host.Client.DeleteAsync($"/api/recordings/{recording}")).StatusCode);
+        await Post(host, "/api/replay/next", null);
+        await Post(host, "/api/replay/continue", null);
+        JsonNode status;
+        do
+        {
+            await Task.Delay(50);
+            status = (await host.Client.GetFromJsonAsync<JsonNode>("/api/replay"))!;
+        }
+        while ((string)status["state"]! != "Ended");
+
+        Assert.Equal((300L, null), ((long)status["counts"]!["accepted"]!, status["problem"]));
+        Assert.Equal(300, (long)(await Post(host, "/api/recorder/stop", null))["messages"]!);
+        await host.Restart();
+        var sent = (await host.Client.GetFromJsonAsync<JsonArray>("/api/sent"))!.Single()!;
+        Assert.Equal(("Test", 300L), ((string)sent["connection"]!, (long)sent["counts"]!["accepted"]!));
+    }
+
     [Fact]
     public async Task Connections_are_tested_and_kept_without_showing_the_password()
     {

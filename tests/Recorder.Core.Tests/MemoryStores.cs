@@ -104,3 +104,22 @@ internal sealed class MemoryRecordings : IRecordingStore, IRecordingWriter
 
     public Task<Outcome<RecordingInfo>> ImportAsync(Stream file, CancellationToken ct) => throw new NotSupportedException();
 }
+
+internal sealed class MemoryHistory : ISendHistory
+{
+    public List<SentEntry> Entries { get; } = [];
+
+    public bool Full { get; set; }
+
+    public void Write(SentEntry entry)
+    {
+        if (Full)
+        {
+            throw new IOException("The disk is full.");
+        }
+
+        Entries.Add(entry);
+    }
+
+    public IReadOnlyList<SentEntry> Latest(int count) => Entries;
+}

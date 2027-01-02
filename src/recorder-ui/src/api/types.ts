@@ -79,6 +79,8 @@ export interface Connection {
   name: string;
   kind: string;
   allowSending: boolean;
+  /** Every sent message gets a mark, and recordings leave it out. */
+  markSent: boolean;
   settings: Record<string, string>;
   storedSecrets: string[];
 }
@@ -87,6 +89,7 @@ export interface ConnectionInput {
   name: string;
   kind: string;
   allowSending: boolean;
+  markSent: boolean;
   settings: Record<string, string>;
   /** Only passwords that the user typed. Null removes one. */
   secrets: Record<string, string | null>;
@@ -102,6 +105,8 @@ export interface PlannedMessage {
 export interface Plan {
   messages: PlannedMessage[];
   otherAddresses: Address[];
+  /** Also records messages that this program sent. */
+  includeReplayed?: boolean;
 }
 
 export interface SavedPlan {
@@ -139,6 +144,8 @@ export interface RecorderStatus {
   fileSize: number;
   messages: number;
   rejected: number;
+  /** Messages that were left out, because this program sent them. */
+  replayed: number;
   types: TypeCount[];
   gapCount: number;
   gaps: Gap[];
@@ -231,4 +238,98 @@ export interface MessageContent {
 export interface SavedFilter {
   name: string;
   conditions: string[];
+}
+
+export interface ReplaySource {
+  recordingId: string;
+  conditions: string[];
+  /** A single message. */
+  number: number | null;
+}
+
+export interface ReplayGroup {
+  /** Null: not in the ICD. */
+  typeName: string | null;
+  messages: number;
+  first: string;
+  last: string;
+  /** The most frequent ones of `addressCount` different ones. */
+  addresses: { address: Address; messages: number }[];
+  addressCount: number;
+}
+
+export interface ReplaySummary {
+  id: string;
+  recordingId: string;
+  recordingName: string;
+  transportKind: string;
+  types: ReplayGroup[];
+}
+
+export interface ReplayTiming {
+  mode: 'Original' | 'Rate' | 'Fastest';
+  factor: number;
+  rate: number;
+}
+
+export interface Replacement {
+  /** Null: all messages. */
+  typeName: string | null;
+  /** Only the parts that change. */
+  address: Address;
+}
+
+export interface ReplayRequest {
+  summaryId: string;
+  connectionId: string;
+  connectionName: string;
+  connectionSettings: Record<string, string>;
+  messages: number;
+  includeUnrecognized: boolean;
+  timing: ReplayTiming;
+  replacements: Replacement[];
+}
+
+export interface SendCounts {
+  accepted: number;
+  noReceiver: number;
+  refused: number;
+  notConfirmed: number;
+}
+
+export interface SendFailure {
+  typeName: string | null;
+  address: Address;
+  status: 'NoReceiver' | 'Refused' | 'NotConfirmed';
+  reason: string;
+  messages: number;
+}
+
+export interface ReplayStatus {
+  state: 'Running' | 'Paused' | 'Stopping' | 'Ended';
+  /** Null: nothing was replayed since the start of the program. */
+  id: string | null;
+  recordingId: string;
+  recordingName: string;
+  connection: string;
+  started: string;
+  planned: number;
+  sent: number;
+  next: string | null;
+  nextIn: string;
+  behind: string;
+  late: number;
+  counts: SendCounts;
+  failures: SendFailure[];
+  problem: Issue | null;
+}
+
+export interface SentEntry {
+  id: string;
+  started: string;
+  ended: string | null;
+  source: string;
+  connection: string;
+  planned: number;
+  counts: SendCounts;
 }

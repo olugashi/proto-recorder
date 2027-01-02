@@ -15,6 +15,7 @@ internal sealed class RecordingCounters(TimeProvider time)
     private readonly Queue<RecordedGap> _gaps = [];
     private readonly HashSet<Address> _waiting = [];
     private long _gapCount;
+    private long _replayed;
     private bool _connected = true;
     private TimeSpan? _duration;
 
@@ -41,6 +42,14 @@ internal sealed class RecordingCounters(TimeProvider time)
         lock (_lock)
         {
             Of(typeName).Rejected++;
+        }
+    }
+
+    public void Replayed()
+    {
+        lock (_lock)
+        {
+            _replayed++;
         }
     }
 
@@ -96,7 +105,7 @@ internal sealed class RecordingCounters(TimeProvider time)
                     state == RecordingState.Stopped ? 0 : (double)t.Value.CountBetween(second - seconds, second) / seconds))
                 .OrderBy(t => t.TypeName, StringComparer.Ordinal).ToList();
             return new RecordingStatus(state, id, name, plan, started, elapsed, _connected, fileSize, types.Sum(t => t.Messages),
-                types.Sum(t => t.Rejected), types, _gapCount, [.. _gaps], [.. _waiting], problem);
+                types.Sum(t => t.Rejected), _replayed, types, _gapCount, [.. _gaps], [.. _waiting], problem);
         }
     }
 

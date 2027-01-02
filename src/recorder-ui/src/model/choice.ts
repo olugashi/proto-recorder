@@ -7,6 +7,7 @@ export interface Choice {
   addresses: Readonly<Record<string, Address>>;
   filters: Readonly<Record<string, string>>;
   other: readonly Address[];
+  includeReplayed?: boolean;
 }
 
 export const emptyChoice: Choice = { chosen: new Set(), addresses: {}, filters: {}, other: [] };
@@ -40,6 +41,7 @@ export function prune(choice: Choice, icd: Icd): Choice {
     addresses: ofTypes(choice.addresses, known),
     filters: ofTypes(choice.filters, known),
     other: choice.other,
+    ...(choice.includeReplayed && { includeReplayed: true }),
   };
 }
 
@@ -57,6 +59,7 @@ export function toPlan(icd: Icd | null, choice: Choice): Plan {
       filter: filterOf(choice, typeName),
     })),
     otherAddresses: [...choice.other],
+    ...(choice.includeReplayed && { includeReplayed: true }),
   };
 }
 
@@ -66,6 +69,7 @@ export function fromPlan(plan: Plan, icd: Icd | null): Choice {
     addresses: Object.fromEntries(plan.messages.flatMap((m) => (m.address ? [[m.typeName, m.address]] : []))),
     filters: Object.fromEntries(plan.messages.flatMap((m) => (m.filter ? [[m.typeName, m.filter]] : []))),
     other: plan.otherAddresses,
+    ...(plan.includeReplayed && { includeReplayed: true }),
   };
   return icd ? prune(choice, icd) : choice;
 }

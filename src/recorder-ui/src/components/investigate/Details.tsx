@@ -20,9 +20,10 @@ interface Props extends ValueActions {
   onStep: (by: number) => void;
   hasPrevious: boolean;
   hasNext: boolean;
+  onReplay: () => void;
 }
 
-export function Details({ icd, message, onStep, hasPrevious, hasNext, onFilter, onColumn }: Props) {
+export function Details({ icd, message, onStep, hasPrevious, hasNext, onReplay, onFilter, onColumn }: Props) {
   const { content, error, typeName, number } = message;
   const [chosen, setTab] = useState<TabName | null>(null);
   const tab = chosen ?? (content ? 'fields' : 'bytes');
@@ -110,6 +111,9 @@ export function Details({ icd, message, onStep, hasPrevious, hasNext, onFilter, 
             <Typography variant="body2" color="text.secondary" sx={{ px: 1, mt: 1 }}>
               {texts.numberAndSize(formatCount(number), formatCount(message.size))}
             </Typography>
+            <Button sx={{ mt: 1 }} onClick={onReplay}>
+              {texts.replayMessage}
+            </Button>
           </>
         )}
         {tab === 'bytes' && (

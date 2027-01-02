@@ -64,6 +64,29 @@ public abstract class TransportContractTests
         Assert.Equal(0, message.Body.Length);
     }
 
+    /// <summary>A replay is recognized by its label, and everything else stays as it was.</summary>
+    [Fact]
+    public async Task A_label_arrives_and_changes_nothing_else()
+    {
+        await using var environment = await StartAsync();
+        var (transport, address) = (environment.Transport, environment.NewAddress());
+        await environment.CreateAsync(address);
+        await using var receiver = await OpenReceiver(environment, address);
+        await using var sender = await transport.OpenSenderAsync(environment.Settings, None);
+        var original = Message(address, 1);
+        var before = original.Properties.ToJsonString();
+
+        await sender.SendAsync(original, None);
+        await sender.SendAsync(transport.WithLabel(transport.WithLabel(original, "x-test", "old"), "x-test", "new"), None);
+        await sender.SendAsync(transport.WithLabel(new TransportMessage(address, null, [], default), "x-test", "empty"), None);
+
+        var received = (await StopAndRead(receiver)).OfType<MessageReceived>().Select(r => r.Message).ToList();
+        Assert.Equal([null, "new", "empty"], received.Select(m => transport.LabelOf(m, "x-test")));
+        Assert.Equal(before, original.Properties.ToJsonString());
+        Assert.Equal(original.Body.ToArray(), received[1].Body.ToArray());
+        Assert.Equal(original.TypeHint, received[1].TypeHint);
+    }
+
     [Fact]
     public async Task Every_receiver_gets_its_own_copy_and_only_its_addresses()
     {
@@ -112,8 +135,12 @@ public abstract class TransportContractTests
         await using var receiver = await OpenReceiver(environment, address);
         await using var events = receiver.ReadAsync(None).GetAsyncEnumerator();
 
+        await using var open = await environment.Transport.OpenSenderAsync(environment.Settings, None);
+        Assert.True(open.IsOpen);
+
         await environment.BreakConnectionsAsync();
 
+        await Until(() => !open.IsOpen);
         var lost = Assert.IsType<ConnectionLost>(await Next(events));
         Assert.NotEqual("", lost.Reason);
         Assert.True(lost.Since <= lost.Time);

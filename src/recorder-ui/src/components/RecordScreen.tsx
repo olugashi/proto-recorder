@@ -64,7 +64,12 @@ export function RecordScreen(props: Props) {
         ) : (
           icd && (
             <>
-              <ChoicePanel icd={icd} parts={parts} session={session} />
+              <ChoicePanel
+                icd={icd}
+                parts={parts}
+                session={session}
+                canSend={connections.connections.some((c) => c.allowSending)}
+              />
               <StartForm
                 icd={icd}
                 connections={connections}

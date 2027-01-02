@@ -65,6 +65,15 @@ public class DependencyTests
         Assert.Empty(found.Select(f => Path.GetRelativePath(Source, f)));
     }
 
+    /// <summary>REC-032: the guard checks every message that leaves the program.</summary>
+    [Fact]
+    public void Only_the_guard_can_send()
+    {
+        var found = new[] { Core, "Recorder.Host" }.SelectMany(p => Files(Path.Combine(Source, p), "*.cs"))
+            .Where(f => File.ReadAllText(f).Contains("OpenSenderAsync")).Select(Path.GetFileName);
+        Assert.Equal(["SendSession.cs"], found);
+    }
+
     private static IEnumerable<string> Files(string path, string pattern) =>
         Directory.EnumerateFiles(path, pattern, SearchOption.AllDirectories)
             .Where(f => !Path.GetRelativePath(path, f).Split(Path.DirectorySeparatorChar).Any(p => p is "bin" or "obj" or "node_modules"));

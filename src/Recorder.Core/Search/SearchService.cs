@@ -22,7 +22,29 @@ public sealed class SearchService(IRecordingStore store, IMessageCodec codec)
         [.. reader.Gaps(MaxGaps).Select(g => new GapMark(g.Gap.Time, g.Gap.From, g.Gap.Kind, g.Gap.Lost, g.Gap.Reason, g.AfterMessage))]));
 
     /// <summary>Starts to search for the messages that match all conditions.</summary>
-    public Outcome<SearchStatus> Start(string recordingId, IReadOnlyList<string> conditions) => Read<SearchStatus>(recordingId, reader =>
+    public Outcome<SearchStatus> Start(string recordingId, IReadOnlyList<string> conditions)
+    {
+        var created = Create(recordingId, conditions);
+        if (created.Value is not { } search)
+        {
+            return created.Issue!;
+        }
+
+        lock (_lock)
+        {
+            _searches.Add(search);
+            if (_searches.Count > MaxSearches)
+            {
+                _ = _searches[0].StopAsync();
+                _searches.RemoveAt(0);
+            }
+        }
+
+        return search.Status;
+    }
+
+    /// <summary>Starts a search that only the caller uses.</summary>
+    internal Outcome<RecordingSearch> Create(string recordingId, IReadOnlyList<string> conditions) => Read<RecordingSearch>(recordingId, reader =>
     {
         var filters = new List<MessageFilter>();
         foreach (var condition in conditions)
@@ -37,18 +59,7 @@ public sealed class SearchService(IRecordingStore store, IMessageCodec codec)
             filters.Add(filter.Value!);
         }
 
-        var search = new RecordingSearch(recordingId, reader, codec, filters);
-        lock (_lock)
-        {
-            _searches.Add(search);
-            if (_searches.Count > MaxSearches)
-            {
-                _ = _searches[0].StopAsync();
-                _searches.RemoveAt(0);
-            }
-        }
-
-        return search.Status;
+        return new RecordingSearch(recordingId, reader, codec, filters);
     });
 
     public Issue? Check(string recordingId, string condition) => Read(recordingId, reader => Filter(reader, condition)).Issue;

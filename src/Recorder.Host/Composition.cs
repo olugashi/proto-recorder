@@ -5,7 +5,9 @@ using Recorder.Core.Connections;
 using Recorder.Core.Icd;
 using Recorder.Core.Ports;
 using Recorder.Core.Recording;
+using Recorder.Core.Replay;
 using Recorder.Core.Search;
+using Recorder.Core.Sending;
 using Recorder.Host.Files;
 using Recorder.Icd;
 using Recorder.Storage.Sqlite;
@@ -46,12 +48,15 @@ internal static class Composition
         builder.Services.AddSingleton<IMessageCodec, MessageCodec>();
         builder.Services.AddSingleton<ISettingsStore>(s => new SettingsFiles(data, s.GetRequiredService<ILogger<SettingsFiles>>()));
         builder.Services.AddSingleton<IRecordingStore>(new RecordingStore(Path.Combine(data, "recordings"), TimeProvider.System));
+        builder.Services.AddSingleton<ISendHistory>(new SendHistoryFile(data));
         builder.Services.AddSingleton<CurrentIcd>();
         builder.Services.AddSingleton<ConnectionService>();
         builder.Services.AddSingleton<PlanService>();
         builder.Services.AddSingleton<RecordingService>();
         builder.Services.AddSingleton<SearchService>();
         builder.Services.AddSingleton<FilterService>();
+        builder.Services.AddSingleton<SendGuard>();
+        builder.Services.AddSingleton<ReplayService>();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(RecordingLimits.Default);
 

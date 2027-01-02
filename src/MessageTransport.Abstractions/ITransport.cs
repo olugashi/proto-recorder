@@ -7,6 +7,15 @@ public interface ITransport
 
     IAddressRules AddressRules { get; }
 
+    /// <summary>
+    /// Returns the message with a short text next to its content, such as a header. It replaces a label with the same name.
+    /// Null removes the label. The bytes and everything else stay as they are.
+    /// </summary>
+    TransportMessage WithLabel(TransportMessage message, string name, string? text);
+
+    /// <summary>Returns the text that <see cref="WithLabel"/> added, or null. It never fails because of the message.</summary>
+    string? LabelOf(TransportMessage message, string name);
+
     /// <summary>Connects and disconnects.</summary>
     /// <exception cref="TransportException">The connection does not work.</exception>
     Task TestAsync(ConnectionSettings settings, CancellationToken ct);
@@ -44,6 +53,9 @@ public interface IMessageReceiver : IAsyncDisposable
 /// <summary>Sends over one connection. It does not connect again: the caller decides whether to go on.</summary>
 public interface IMessageSender : IAsyncDisposable
 {
+    /// <summary>False after the connection broke. Nothing can be sent any more.</summary>
+    bool IsOpen { get; }
+
     /// <summary>
     /// Sends the bytes as they are. The messages leave in the order of the calls, and a call does not have to wait for the
     /// result of the previous one.

@@ -2,7 +2,7 @@ import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createElement } from 'react';
 import { vi } from 'vitest';
-import type { Connection, RecorderStatus, Transport } from '../api/types';
+import type { Connection, RecorderStatus, ReplayStatus, Transport } from '../api/types';
 import { App } from '../App';
 import { ColorModeProvider } from '../colorMode';
 import { sample } from './sample';
@@ -25,6 +25,7 @@ export const connection: Connection = {
   name: 'Test bench',
   kind: 'sample',
   allowSending: false,
+  markSent: true,
   settings: { host: 'localhost' },
   storedSecrets: ['password'],
 };
@@ -40,6 +41,7 @@ export const stopped: RecorderStatus = {
   fileSize: 0,
   messages: 0,
   rejected: 0,
+  replayed: 0,
   types: [],
   gapCount: 0,
   gaps: [],
@@ -56,6 +58,24 @@ export const recording: RecorderStatus = {
   connected: true,
 };
 
+export const noReplay: ReplayStatus = {
+  state: 'Ended',
+  id: null,
+  recordingId: '',
+  recordingName: '',
+  connection: '',
+  started: '',
+  planned: 0,
+  sent: 0,
+  next: null,
+  nextIn: '00:00:00',
+  behind: '00:00:00',
+  late: 0,
+  counts: { accepted: 0, noReceiver: 0, refused: 0, notConfirmed: 0 },
+  failures: [],
+  problem: null,
+};
+
 export type Answer = () => Response;
 
 /** Renders the program with a server that answers by method and path. The keys look like `GET /api/recorder`. */
@@ -67,6 +87,8 @@ export function startApp(screen: string, answers: Record<string, Answer> = {}) {
     'GET /api/connections': () => json([connection]),
     'GET /api/recorder': () => json(stopped),
     'GET /api/recordings': () => json([]),
+    'GET /api/replay': () => json(noReplay),
+    'GET /api/sent': () => json([]),
     'POST /api/filters/check': none,
     ...answers,
   };

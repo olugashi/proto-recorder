@@ -30,12 +30,17 @@ export function formatSeconds(seconds: number): string {
   return days > 0 ? `${days} d ${clock}` : clock;
 }
 
-/** The duration as the server writes it: `hh:mm:ss.fffffff`, with `d.` in front if there are days. */
-export function formatDuration(duration: string): string {
-  const parts = /^(?:(\d+)\.)?(\d+):(\d+):(\d+)/.exec(duration);
-  if (!parts) return duration;
+/** The seconds of a duration as the server writes it: `hh:mm:ss.fffffff`, with `d.` in front if there are days. */
+export function durationSeconds(duration: string): number {
+  const parts = /^(?:(\d+)\.)?(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(duration);
+  if (!parts) return NaN;
   const [, days = '0', hours, minutes, seconds] = parts;
-  return formatSeconds(Number(days) * 86400 + Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds));
+  return Number(days) * 86400 + Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+}
+
+export function formatDuration(duration: string): string {
+  const seconds = durationSeconds(duration);
+  return Number.isNaN(seconds) ? duration : formatSeconds(seconds);
 }
 
 export function secondsBetween(from: string, to: string): number {

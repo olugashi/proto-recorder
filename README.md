@@ -2,7 +2,7 @@
 
 Records the Protocol Buffers messages of a system, and sends them back to investigate what happened.
 
-> **Status: early development.** Loading an ICD, recording from RabbitMQ and searching in recordings work. Replay and sending follow, in the order of the [roadmap](docs/roadmap.md).
+> **Status: early development.** Loading an ICD, recording from RabbitMQ, searching in recordings and replaying them work. Sending a message that the user fills in follows, see the [roadmap](docs/roadmap.md).
 
 It is the third tool of a family:
 
@@ -77,6 +77,14 @@ Recording takes no message away from the system. If messages are missing, the re
 ### Investigate
 
 Open a recording, and choose what to see with "Message", "Time" and "Value". A click on a value in a message filters by it.
+
+### Replay
+
+1. In "Connections…", turn on "Allow sending" for a connection to a test system. Keep it off for the real system.
+2. Open a recording, filter it if you need only a part, and press "Replay…".
+3. Check the messages, the connection and the speed, and send. The screen "Replay" has pause, next message and stop.
+
+Sent messages are equal to the recorded ones, and have an additional property that marks them, so that a recording does not take them for real ones. Time stamps inside the messages stay as they were recorded.
 
 ## Use the transport in other systems
 

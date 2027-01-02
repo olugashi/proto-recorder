@@ -1,6 +1,8 @@
 import Delete from '@mui/icons-material/Delete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
@@ -13,9 +15,12 @@ interface Props {
   addresses: readonly Address[];
   parts: AddressPart[];
   onChange: (addresses: Address[]) => void;
+  /** Null if no connection can send, so there is nothing to record. */
+  includeReplayed: boolean | null;
+  onIncludeReplayed: (include: boolean) => void;
 }
 
-export function OtherTraffic({ addresses, parts, onChange }: Props) {
+export function OtherTraffic({ addresses, parts, onChange, includeReplayed, onIncludeReplayed }: Props) {
   const [adding, setAdding] = useState(false);
   return (
     <Box component="section" aria-label={texts.otherTraffic} sx={{ px: 1, pb: 0.5 }}>
@@ -40,6 +45,13 @@ export function OtherTraffic({ addresses, parts, onChange }: Props) {
       <Button disabled={parts.length === 0} onClick={() => setAdding(true)}>
         {texts.addAddress}
       </Button>
+      {includeReplayed !== null && (
+        <FormControlLabel
+          sx={{ ml: 1 }}
+          label={texts.includeReplayed}
+          control={<Checkbox checked={includeReplayed} onChange={(e) => onIncludeReplayed(e.target.checked)} />}
+        />
+      )}
       {adding && (
         <AddressDialog
           title={texts.addAddressTitle}
