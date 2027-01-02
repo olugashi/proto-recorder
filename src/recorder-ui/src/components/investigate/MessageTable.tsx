@@ -10,7 +10,7 @@ import { clamp, maxFirstRow } from '../../model/rows';
 import { texts } from '../../texts';
 import { ColumnsButton, columnName } from './ColumnsButton';
 import { Scrollbar } from './Scrollbar';
-import { cellSx, rowHeight, TableRow, type MessageInfo } from './TableRow';
+import { cellSx, rowHeight, TableRow } from './TableRow';
 import { useRows } from './useRows';
 
 const assumedCapacity = 20;
@@ -133,22 +133,15 @@ export function MessageTable(props: Props) {
     onSelect({ index, number: selected.number });
   };
 
-  const names = [texts.columnTime, texts.columnMessage, texts.columnRoute, ...columns.map(columnName)];
+  const names = [texts.columnTime, texts.columnMessage, ...columns.map(columnName)];
   const template = [
     '120px',
     'minmax(140px, 1.2fr)',
-    'minmax(140px, 1fr)',
     ...columns.map(() => 'minmax(110px, 1fr)'),
   ].join(' ');
-  const minWidth = 400 + columns.length * 110 + columnsButtonWidth;
+  const minWidth = 260 + columns.length * 110 + columnsButtonWidth;
 
-  const infos = useMemo(
-    () =>
-      new Map<string, MessageInfo>(
-        icd.messages.map((m) => [m.typeName, { name: m.name, route: texts.route(m.sender, m.receiver) }]),
-      ),
-    [icd],
-  );
+  const messageNames = useMemo(() => new Map(icd.messages.map((m) => [m.typeName, m.name])), [icd]);
 
   const gapRow = (gap: GapMark, key: string) => (
     <Box
@@ -185,7 +178,7 @@ export function MessageTable(props: Props) {
             >
               <Box sx={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: template }} role="presentation">
                 {names.map((name, i) => {
-                  const column = columns[i - 3];
+                  const column = columns[i - 2];
                   const unit = column === undefined ? null : fieldOf(fields, column)?.unit;
                   return (
                     <Box key={column ?? name} role="columnheader" title={name} sx={{ ...cellSx, display: 'flex', alignItems: 'center' }}>
@@ -233,7 +226,7 @@ export function MessageTable(props: Props) {
                       row={row}
                       columns={columns}
                       template={`${template} ${columnsButtonWidth}px`}
-                      info={row?.typeName ? infos.get(row.typeName) : undefined}
+                      messageName={row?.typeName ? messageNames.get(row.typeName) : undefined}
                       selected={index === selected.index}
                       onSelect={select}
                     />

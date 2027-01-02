@@ -122,7 +122,6 @@ const isMessage = (field: string) => field === '$message' || field === '$module'
 export type Origin =
   | { kind: 'message'; chosen: string[] }
   | { kind: 'time'; bounds: TimeBounds }
-  | { kind: '$sender' | '$receiver'; values: string[] }
   | { kind: 'value'; comparison: Comparison }
   | { kind: 'more' }
   | { kind: 'text' };
@@ -140,8 +139,6 @@ export function originOf(condition: string, messages: IcdMessage[]): Origin {
     );
     return { kind: 'message', chosen: chosen.map((m) => m.typeName) };
   }
-  if (choices && (first.name === '$sender' || first.name === '$receiver') && parts.every((p) => p.name === first.name))
-    return { kind: first.name, values: parts.map((p) => p.value) };
   if (parts.length > 1 || /^\$(module|message|recognized|damaged|time)$/.test(first.name)) return { kind: 'text' };
   return { kind: 'value', comparison: first };
 }

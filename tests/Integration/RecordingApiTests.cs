@@ -51,6 +51,31 @@ public class RecordingApiTests
             .Where(f => File.ReadAllText(f).Contains("\"password\"")).Select(Path.GetFileName));
     }
 
+    /// <summary>REC-015.</summary>
+    [Fact]
+    public async Task The_addresses_of_a_configuration_file_are_used()
+    {
+        await using var system = await StartSystem();
+        await using var host = await StartHost();
+        var connection = await Connect(host);
+        var url = $"/api/connections/{connection}/addresses";
+        var file = $$$"""
+            {"Username":"guest","Password":"do-not-keep","RabbitMQComponentsDefinition":{"Messages":[{"Type":"{{{Reading}}}","ExchangeName":"{{{_exchange}}}","RoutingKey":"a"}]}}
+            """;
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await host.Client.PutAsync(url, new StringContent("{}"))).StatusCode);
+        var answer = await (await host.Client.PutAsync(url, new StringContent(file))).Content.ReadAsStringAsync();
+        Assert.Equal(_exchange, (string)JsonNode.Parse(answer)!["addresses"]![Reading]!["parts"]!["exchange"]!);
+        await host.Restart();
+        Assert.DoesNotContain(Directory.GetFiles(host.Folder, "*", SearchOption.AllDirectories), f => File.ReadAllText(f).Contains("do-not-keep"));
+
+        var plan = Plan(connection, null);
+        plan["plan"]!["messages"]![0]!["address"] = null;
+        Assert.Equal("Recording", (string)(await Post(host, "/api/recorder/start", plan))["state"]!);
+        await system.Send(Temperature(250), 3);
+        Assert.Equal(3L, (long)(await Post(host, "/api/recorder/stop", null))["types"]![0]!["messages"]!);
+    }
+
     /// <summary>REC-012: after a crash, everything up to the last two seconds can be opened.</summary>
     [Fact]
     public async Task After_the_program_is_killed_the_recording_remains()

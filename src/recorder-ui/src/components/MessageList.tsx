@@ -74,9 +74,6 @@ export function MessageList({ messages, view, selected, onSelect, choosing }: Pr
               row.message ? (
                 <>
                   <Typography variant="body2">{row.message.name}</Typography>
-                  <Typography variant="caption" color="text.secondary" component="div">
-                    {texts.route(row.message.sender, row.message.receiver)}
-                  </Typography>
                   {choosing?.mark?.(row.message)}
                 </>
               ) : (

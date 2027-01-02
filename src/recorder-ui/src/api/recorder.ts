@@ -16,6 +16,14 @@ export const deleteConnection = (id: string) =>
 export const testConnection = (id: string | null, input: ConnectionInput) =>
   command(`/api/connections/test${id === null ? '' : `?${new URLSearchParams({ id })}`}`, jsonBody('POST', input));
 
+/** The file is a configuration file of the system. */
+export const loadAddresses = (id: string, file: File) =>
+  query<Connection>(`/api/connections/${encodeURIComponent(id)}/addresses`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+
 export const getPlans = () => query<SavedPlan[]>('/api/plans');
 export const savePlan = (plan: SavedPlan) => command('/api/plans', jsonBody('PUT', plan));
 export const deletePlan = (name: string) =>

@@ -8,12 +8,7 @@ import { FieldTree } from './FieldTree';
 
 export function MessageDetails({ icd, message }: { icd: Icd; message: IcdMessage }) {
   const description = icd.types[message.typeName]?.description;
-  const properties: [string, string][] = [
-    [texts.sender, message.sender || texts.notDefined],
-    [texts.receiver, message.receiver || texts.notDefined],
-    [texts.rate, message.rateHz === null ? texts.notDefined : texts.rateValue(message.rateHz)],
-    ...Object.entries(message.address?.parts ?? {}).map(([name, value]): [string, string] => [partLabel(name), value]),
-  ];
+  const properties = Object.entries(message.address?.parts ?? {});
 
   return (
     <Box sx={{ p: 2 }}>
@@ -23,12 +18,12 @@ export function MessageDetails({ icd, message }: { icd: Icd; message: IcdMessage
       {description && <Typography sx={{ mb: 1 }}>{description}</Typography>}
       <Box
         component="dl"
-        sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 3, rowGap: 0.5, my: 2 }}
+        sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 3, rowGap: 0.5, my: properties.length > 0 ? 2 : 1 }}
       >
-        {properties.map(([name, value], i) => (
-          <Box key={i} sx={{ display: 'contents' }}>
+        {properties.map(([name, value]) => (
+          <Box key={name} sx={{ display: 'contents' }}>
             <Typography component="dt" variant="body2" color="text.secondary">
-              {name}
+              {partLabel(name)}
             </Typography>
             <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere' }}>
               {value}

@@ -18,6 +18,7 @@ export const transport: Transport = {
     { name: 'password', label: 'Password', type: 'Secret', required: false, default: '' },
   ],
   addressParts: [{ name: 'topic_name', label: 'Topic', required: true, hint: '' }],
+  features: ['ReadsAddresses'],
 };
 
 export const connection: Connection = {
@@ -28,6 +29,7 @@ export const connection: Connection = {
   markSent: true,
   settings: { host: 'localhost' },
   storedSecrets: ['password'],
+  addresses: null,
 };
 
 export const stopped: RecorderStatus = {

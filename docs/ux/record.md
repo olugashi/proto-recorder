@@ -1,6 +1,6 @@
 # Connections, Record and Recordings
 
-**Requirements:** REC-010 to REC-014. The types `Icd`, `IcdMessage` and `Issue` are in [icd.md](icd.md).
+**Requirements:** REC-010 to REC-015. The types `Icd`, `IcdMessage` and `Issue` are in [icd.md](icd.md).
 
 ## Navigation
 
@@ -12,10 +12,10 @@ An issue is returned with the status 404, 409 or 422. Times are ISO 8601 texts.
 
 ```ts
 interface Address { parts: Record<string, string> }
-interface Transport { kind: string; name: string; settings: Setting[]; addressParts: AddressPart[] }
+interface Transport { kind: string; name: string; settings: Setting[]; addressParts: AddressPart[]; features: string[] /* 'ReadsAddresses': from a file */ }
 interface Setting { name: string; label: string; type: 'Text' | 'Number' | 'Secret' | 'YesNo'; required: boolean; default: string }
 interface AddressPart { name: string; label: string; required: boolean; hint: string }
-interface Connection { id: string; name: string; kind: string; allowSending: boolean; settings: Record<string, string>; storedSecrets: string[] }
+interface Connection { id: string; name: string; kind: string; allowSending: boolean; settings: Record<string, string>; storedSecrets: string[]; addresses: Record<string, Address> | null /* from a file, by full name */ }
 // secrets: only passwords that the user typed. null removes one. A YesNo setting is 'true' or 'false'.
 interface ConnectionInput { name: string; kind: string; allowSending: boolean; settings: Record<string, string>; secrets: Record<string, string | null> }
 interface Plan { messages: PlannedMessage[]; otherAddresses: Address[] }
@@ -37,6 +37,7 @@ interface Recording { id: string; name: string; description: string; connection:
 | `GET /api/connections` | `Connection[]` |
 | `POST /api/connections`, `PUT /api/connections/{id}` with `ConnectionInput` | `Connection` |
 | `DELETE /api/connections/{id}` | 204 |
+| `PUT /api/connections/{id}/addresses` with a configuration file as body | `Connection`, or the issue `addresses-invalid` with the reason |
 | `POST /api/connections/test?id=` with `ConnectionInput`. `id` only for a stored connection | 204 if it works |
 | `GET /api/plans`, `PUT /api/plans` with `SavedPlan`, `DELETE /api/plans?name=` | `SavedPlan[]`, 204, 200 |
 | `POST /api/filters/check` with `{ typeName, text }` | 204 if it is valid |
@@ -65,9 +66,10 @@ One column, at most 960 px wide. The main task is: choose messages, press "Start
 **Before the start**
 
 - Title "Choose the messages to record", the button "Choose all" or "Choose none" (for the messages that the search shows), and the menu "Saved choices": "Save choice…" (asks for a name), the saved choices, and a delete button for each.
-- The search of the ICD screen, and the messages in groups by module, each with a checkbox. The checkbox of a module chooses all its messages that are visible in the search, and is half checked when only some are chosen. A row shows the name and `sender → receiver`.
+- The search of the ICD screen, and the messages in groups by module, each with a checkbox. The checkbox of a module chooses all its messages that are visible in the search, and is half checked when only some are chosen. A row shows the name, and below it the address if it is known.
 - A chosen message has the button "Only when…" at the end of its row. It opens the form field, operator and value of the filter bar. Each condition is a chip that can be changed and removed, then the button is "And…". "Write a filter as text" in the form is for everything else. The text is checked 400 ms after typing. An error is shown below it, with the text up to the position, and the wrong part underlined. The chips of a wrong filter are red.
-- Only a chosen message without an address in the ICD has a button for it: "Enter address…" with a warning sign, then the address.
+- "Load addresses…" next to the title takes a configuration file (`.json`) into the chosen connection. It is hidden without a connection, or if the transport cannot read such a file. A line says how many messages have their address now, and which messages of the file are not in the ICD. An error says what is wrong in the file.
+- Only a chosen message without a known address has a button for it: "Enter address…" with a warning sign, then the address.
 - Below the list, one button: "Record messages that are not in the ICD…". The addresses that were added are listed above it, each with a delete button.
 - At the bottom, always visible: "{n} of {m} messages chosen", "Name (optional)", and the button "Start recording". The connection is a select only if there are several. If there is one, its name is shown. If there is none, the button "Create a connection…" is in the place of the start.
 - If something is missing, the start is disabled, and the reason is next to it: "Choose at least one message.", "{message} needs an address.", "The filter of {message} is not valid."

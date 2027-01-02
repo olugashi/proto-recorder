@@ -120,7 +120,7 @@ public sealed class ReplayServiceTests : IAsyncDisposable
         // An hour between the messages: none of them leaves by itself.
         var summary = await Prepare(Enumerable.Range(0, 5).Select(i => Message(i * 3600, Reading, $"{i}")).ToArray());
         await Begin(summary, Original);
-        await Until(s => s.Sent == 1);
+        await Until(s => s.Sent == 1 && s.NextIn > TimeSpan.Zero);
         Assert.Equal("replay-running", await Refusal(Request(summary, Connection("Second"), Original)));
         Assert.True(_service!.IsReading("1"));
         Assert.Equal("icd-in-use", _icd.Replace(default, null).Issue!.Code);

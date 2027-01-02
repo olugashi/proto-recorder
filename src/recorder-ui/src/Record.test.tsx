@@ -27,6 +27,31 @@ describe('before a recording', () => {
     await waitFor(() => expect(startButton().disabled).toBe(false));
   });
 
+  it('takes the addresses from a configuration file', async () => {
+    const { user, routes, bodies } = startApp('record', { 'POST /api/recorder/start': () => json(recording) });
+    await user.click(await item(/Order/));
+    expect(startButton().disabled).toBe(true);
+
+    const load = () =>
+      user.upload(screen.getByLabelText(texts.loadAddresses, { selector: 'input' }), new File(['{}'], 'config.json'));
+    routes['PUT /api/connections/c1/addresses'] = () =>
+      json({ code: 'addresses-invalid', parameters: { reason: 'It is empty.' } }, 422);
+    await load();
+    expect(await screen.findByText(/It is empty\./)).toBeTruthy();
+
+    const addresses = { 'shop.v1.Order': { parts: { topic_name: 'orders' } }, 'x.Y': { parts: { topic_name: 'y' } } };
+    routes['PUT /api/connections/c1/addresses'] = () => {
+      routes['GET /api/connections'] = () => json([{ ...connection, addresses }]);
+      return json({ ...connection, addresses });
+    };
+    await load();
+    const result = `${texts.addressesLoaded(1, connection.name)} ${texts.addressesUnknown(['x.Y'])}`;
+    expect(await screen.findByText(result)).toBeTruthy();
+    expect(await item(/Order.*Topic: orders/)).toBeTruthy();
+    await user.click(startButton());
+    expect(bodies('POST /api/recorder/start')[0].plan.messages[0].address).toBeNull();
+  });
+
   it('offers to create the first connection', async () => {
     const { user } = startApp('record', { 'GET /api/connections': () => json([]) });
     await user.click(await screen.findByRole('button', { name: texts.createConnection }));

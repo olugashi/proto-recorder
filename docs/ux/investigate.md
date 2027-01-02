@@ -11,7 +11,6 @@ A filter is a list of conditions that must all match. Each condition is a text i
 | Field | Meaning |
 | --- | --- |
 | `$module`, `$message` | Module, and name of the message in the ICD |
-| `$sender`, `$receiver` | From the ICD |
 | `$address.<part>` | A part of the address, by the name of the part |
 | `$time` | Time of arrival, compared with a text such as `"2026-12-31T07:56:57.5Z"` |
 | `$size` | Bytes of the content |
@@ -71,7 +70,7 @@ A user who has never seen the program finds a message without help: open the rec
 - **Top:** a button back to "Recordings", the name of the recording, its ICD with version, start, duration, and the marks of the table of recordings.
 - **Filter bar:** three buttons "Message", "Time" and "Value", then "More" and the chips, and "Clear all" if there is a chip. Right: "{matches} of {total} messages". While the search runs: a progress line and "so far".
 - **Time line,** 72 px with five times below it: a bar for each bucket, all messages in a pale colour and the matches in front of it in the main colour. Gaps are marked in the warning colour with their text as tooltip. Dragging selects a time and adds the conditions `$time >= …` and `$time <= …` as one chip "Time: … – …", which replaces an earlier one. A click without dragging scrolls the table to that time. The time line has a text alternative with the range and the counts, and the same is possible with the button "Time".
-- **Table,** the rest of the height: time with milliseconds in local time, message (not recognized: the hint or "Not in the ICD"), sender → receiver, and the chosen columns. Number and size can be added as columns. A marked line between two rows says "Gap: {reason}, {duration}". A damaged message has the mark "Damaged".
+- **Table,** the rest of the height: time with milliseconds in local time, message (not recognized: the hint or "Not in the ICD"), and the chosen columns. Number and size can be added as columns. A marked line between two rows says "Gap: {reason}, {duration}". A damaged message has the mark "Damaged".
 - **Right, 420 px:** the selected message, with its fields. "Properties" and "Bytes" are tabs behind it. While nothing is selected, the first message is selected.
 
 ## Filter bar
@@ -79,7 +78,7 @@ A user who has never seen the program finds a message without help: open the rec
 - **Message:** a list with checkboxes and a search, grouped by module. The messages that occur are first, the others are behind "Show all messages".
 - **Time:** from and to. The same as dragging on the time line.
 - **Value:** three inputs in one row: a field with a search (from the types that occur), an operator that fits its type in words ("is", "is not", "greater than", "contains"), and a value: a list for an enum and for yes or no, a number with its unit, or a text.
-- **More:** a short menu with From (sender), To (receiver), Address, Property, Size, "Not in the ICD", "Damaged", then a line, "Write a filter as text", "Save these filters" and the saved filters.
+- **More:** a short menu with Address, Property, Size, "Not in the ICD", "Damaged", then a line, "Write a filter as text", "Save these filters" and the saved filters.
 - **Write a filter as text** opens an input below the bar, for users who know the language. Enter adds the condition. Names of fields and `$` names are suggested while typing, and after an operator the values of an enum. Arrow keys and Enter or Tab choose. Placeholder: `temperature > 200 && mode == "OVEN_MODE_BAKE"`. An error is shown like on the screen Record.
 - **Chip:** a condition that has only one level is shown in words, such as "Message: OvenReading, OvenAlarm" or "Size > 100". Any other text is shown as it is. A click on a chip opens the place where it was made, with its values. A condition that is not simple opens as text. The cross removes it.
 - Filters stay while the program is open.
@@ -89,7 +88,7 @@ A user who has never seen the program finds a message without help: open the rec
 - 1,000,000 rows and more: only the visible rows exist. Browsers limit the height of an element, so do not create an element with the height of all rows. The state is the index of the first visible row. The wheel and the keys change it by rows, and a scrollbar next to the table has a limited height and changes it in proportion.
 - Rows are loaded in blocks of 100 and kept while the search is the same. A row that is not loaded yet shows its place. Requests for rows that are not visible any more are cancelled.
 - The arrow keys move the selection, Page Up, Page Down, Home and End jump. The details follow the selection.
-- **Columns:** at the start, the table shows only time, message, from → to. A small button "Columns" at the end of the header opens a list of the fields with a search. A column can be removed in its header. Units are in the header.
+- **Columns:** at the start, the table shows only time and message. A small button "Columns" at the end of the header opens a list of the fields with a search. A column can be removed in its header. Units are in the header.
 
 ## Details
 

@@ -38,8 +38,8 @@ describe('texts of a field', () => {
 });
 
 describe('messages', () => {
-  it('searches names, modules, sender, receiver and address parts in any case', () => {
-    expect(searchMessages(sample.messages, 'KITCH').map((m) => m.name)).toEqual(['Order']);
+  it('searches names, modules and address parts in any case', () => {
+    expect(searchMessages(sample.messages, 'ORD').map((m) => m.name)).toEqual(['Order']);
     expect(searchMessages(sample.messages, 'readings').map((m) => m.name)).toEqual(['OvenReading']);
     expect(searchMessages(sample.messages, 'oven')).toHaveLength(2);
   });

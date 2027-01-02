@@ -101,7 +101,6 @@ internal sealed partial class CatalogBuilder
     /// <summary>Returns null for a structure.</summary>
     private IcdMessage? Message(MessageDescriptor type)
     {
-        string? sender, receiver, rate;
         var parts = new Dictionary<string, string>();
         if (_messageOption is not null)
         {
@@ -110,7 +109,6 @@ internal sealed partial class CatalogBuilder
                 return null;
             }
 
-            (sender, receiver, rate) = (Text(option["source"]), Text(option["target"]), Text(option["rate_hz"]));
             foreach (var (part, value) in option["transport"] as JsonObject ?? [])
             {
                 parts[part] = Text(value) ?? "";
@@ -124,7 +122,6 @@ internal sealed partial class CatalogBuilder
                 return null;
             }
 
-            (sender, receiver, rate) = (Line(comment, "Sent by"), Line(comment, "Received by"), Line(comment, "Messages per second"));
             foreach (var (label, part) in AddressLabels)
             {
                 parts[part] = Line(comment, label) ?? "";
@@ -132,8 +129,8 @@ internal sealed partial class CatalogBuilder
         }
 
         var address = parts.Where(p => p.Value != "").ToDictionary(p => p.Key, p => p.Value);
-        return new IcdMessage(type.FullName, type.Name, Version().Replace(type.File.Package, ""), sender ?? "", receiver ?? "",
-            Number(rate), address.Count == 0 ? null : new Address(address));
+        return new IcdMessage(type.FullName, type.Name, Version().Replace(type.File.Package, ""),
+            address.Count == 0 ? null : new Address(address));
     }
 
     private IcdType Type(MessageDescriptor type, Func<FieldDescriptor, FieldInfo> infoOf) => new(

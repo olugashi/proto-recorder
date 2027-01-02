@@ -1,6 +1,6 @@
 import type { Icd } from '../api/types';
 import { joinName, literal } from './condition';
-import { addressParts, receivers, senders, type FieldInfo } from './paths';
+import { addressParts, type FieldInfo } from './paths';
 
 export interface Vocabulary {
   names: string[];
@@ -27,8 +27,6 @@ export function vocabulary(icd: Icd, fields: FieldInfo[]): Vocabulary {
       ...fields.map((f) => f.path),
       '$module',
       '$message',
-      '$sender',
-      '$receiver',
       ...addressParts(icd.messages).map((part) => joinName('$address', part) ?? '$address.'),
       '$time',
       '$size',
@@ -45,8 +43,6 @@ export function vocabulary(icd: Icd, fields: FieldInfo[]): Vocabulary {
       ),
       $module: literals(icd.messages.map((m) => m.module)),
       $message: literals(icd.messages.map((m) => m.name)),
-      $sender: literals(senders(icd.messages)),
-      $receiver: literals(receivers(icd.messages)),
       $recognized: yesNo,
       $damaged: yesNo,
     },

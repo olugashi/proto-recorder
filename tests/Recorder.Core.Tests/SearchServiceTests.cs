@@ -25,8 +25,6 @@ public class SearchServiceTests
     [InlineData("$module == 'oven'", 1, 2, 4)]
     [InlineData("$message == 'Order' || $message == 'Reading'", 1, 2, 4, 5)]
     [InlineData("$message != 'Reading'", 3, 5)]
-    [InlineData("$sender == 'kitchen'", 1, 2, 4)]
-    [InlineData("$receiver ~= 'DISP'", 1, 2, 4)]
     [InlineData("$address.topic == 'shop'", 5)]
     [InlineData("$address.none == 'shop'")]
     [InlineData("$size == 2", 3, 5)]

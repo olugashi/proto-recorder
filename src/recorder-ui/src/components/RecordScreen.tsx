@@ -1,8 +1,9 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { Icd, RecorderStatus } from '../api/types';
 import { startBlocker } from '../model/choice';
+import { withAddresses } from '../model/messages';
 import { ChoicePanel } from './ChoicePanel';
 import { NoIcd } from './NoIcd';
 import { RecordingView } from './RecordingView';
@@ -26,7 +27,7 @@ interface Props {
 
 /** One column: first what to record with the start below it, then the recording in its place. */
 export function RecordScreen(props: Props) {
-  const { icd, connections, session, status } = props;
+  const { connections, session, status } = props;
   const { reload } = connections;
   useEffect(() => {
     void reload();
@@ -36,6 +37,10 @@ export function RecordScreen(props: Props) {
     connections.connections.find((c) => c.id === session.connectionId) ?? connections.connections[0];
   const transport =
     connections.transports.find((t) => t.kind === connection?.kind) ?? connections.transports[0];
+  const icd = useMemo(
+    () => props.icd && withAddresses(props.icd, connection?.addresses),
+    [props.icd, connection?.addresses],
+  );
   const parts = transport?.addressParts ?? [];
   const running = status !== null && status.state !== 'Stopped';
   const shown = status !== null && status.id !== null && (running || status.id !== session.dismissed);
@@ -68,6 +73,8 @@ export function RecordScreen(props: Props) {
                 icd={icd}
                 parts={parts}
                 session={session}
+                addressesTo={connection && transport?.features.includes('ReadsAddresses') ? connection : null}
+                onAddresses={reload}
                 canSend={connections.connections.some((c) => c.allowSending)}
               />
               <StartForm

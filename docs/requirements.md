@@ -47,9 +47,9 @@ The user defines named connections.
 The user chooses messages from the tree of the ICD.
 
 - A module or a single message can be chosen. A module shows when only some of its messages are chosen.
-- The tree can be searched by name, sender, receiver and address.
+- The tree can be searched by name, module and address.
 - "Other traffic" records messages that are not in the ICD, from addresses that the user adds.
-- A chosen message that has no address in the ICD is marked, and the user can enter one.
+- A chosen message that has no address, neither in the ICD nor from a file (REC-015), is marked, and the user can enter one.
 - The choice can be saved with a name and used again.
 
 ### REC-012: Record
@@ -82,6 +82,17 @@ The user sees all recordings, with name, time, duration, count, size, and the na
 - A recording contains its ICD. It can be opened later, or on another computer, after the ICD has changed.
 - Opening a recording never runs code from it.
 
+### REC-015: Addresses from a configuration file
+
+An ICD can describe only the messages, and the configuration file of the system says where they are sent to. The user loads that file instead of typing each address.
+
+- For RabbitMQ, the file is JSON. The exchange and the routing key of each message are in the list `Messages` of `RabbitMQComponentsDefinition`, by the full name of the message.
+- The addresses are stored with the connection, and replace those of the ICD. An address that the user typed for a recording is stronger.
+- Another file replaces all addresses of the connection. A file that is not valid is refused with the reason, and the addresses stay.
+- Messages of the file that are not in the ICD are listed.
+- Nothing else of the file is stored, shown or logged, especially not its password.
+- The recording contains the addresses that were used, so that the address filter offers them.
+
 ## Milestone 3: Search
 
 ### REC-020: Browse a recording
@@ -99,7 +110,6 @@ The user combines these levels. All levels work in the same way for recording, s
 | Level | Examples |
 | --- | --- |
 | Module and message | Only `oven`, only `OvenReading` |
-| Sender and receiver | Sent by `oven` |
 | Address | The parts that the transport has |
 | Time | From, to, or a part of the time line |
 | Property | A header, the size, not in the ICD, damaged |

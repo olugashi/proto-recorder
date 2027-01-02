@@ -20,8 +20,7 @@ public class IcdLoaderTests
         var icd = Load(package);
 
         var message = icd.Messages.Single(m => m.TypeName == "oven.v1.OvenReading");
-        Assert.Equal(("OvenReading", "oven", "oven", "display", 10d),
-            (message.Name, message.Module, message.Sender, message.Receiver, message.RateHz));
+        Assert.Equal(("OvenReading", "oven"), (message.Name, message.Module));
         Assert.Equal("icd.oven", message.Address!.Parts["exchange"]);
         Assert.Equal("oven.reading", message.Address.Parts["routing_key"]);
         Assert.DoesNotContain(icd.Messages, m => m.TypeName == "common.v1.Dough");

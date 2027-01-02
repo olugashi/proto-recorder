@@ -28,6 +28,15 @@ await foreach (var received in receiver.ReadAsync(ct))
 }
 ```
 
+## Addresses from a configuration file
+
+`ReadAddresses` reads where each message is sent to, by the full name of its type. It ignores the rest of the file.
+
+```json
+{ "RabbitMQComponentsDefinition": { "Messages": [
+  { "Type": "oven.v1.OvenReading", "ExchangeName": "bakery", "RoutingKey": "bakery.oven.reading" } ] } }
+```
+
 ## Receiving
 
 - The receiver has its own temporary queue. It takes no message away from other programs, and creates no exchange. An exchange that does not exist yet, or that was deleted, is used a few seconds after it appears. `AddressMissing` and `AddressFound` tell it.

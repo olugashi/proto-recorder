@@ -13,7 +13,7 @@ import { damaged, notRecognized } from '../../model/condition';
 import { failureText } from '../../model/issues';
 import { texts } from '../../texts';
 
-export type MoreChoice = '$sender' | '$receiver' | 'address' | 'property' | 'size' | 'text';
+export type MoreChoice = 'address' | 'property' | 'size' | 'text';
 
 interface Props {
   conditions: string[];
@@ -65,8 +65,6 @@ export function MoreMenu({ conditions, hasAddress, onChoose, onToggle, onLoad }:
   };
 
   const places: [MoreChoice, string][] = [
-    ['$sender', texts.levels.$sender],
-    ['$receiver', texts.levels.$receiver],
     ...(hasAddress ? [['address', texts.moreAddress] as [MoreChoice, string]] : []),
     ['property', texts.moreProperty],
     ['size', texts.moreSize],

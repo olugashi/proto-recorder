@@ -55,9 +55,5 @@ internal sealed class MemoryReader(RecordedMessage[] messages) : IRecordingReade
     public IReadOnlyList<long> FirstAt(IReadOnlyList<DateTimeOffset> times) =>
         [.. times.Select(t => (long)messages.TakeWhile(m => m.Time < t).Count() + 1)];
 
-    private static IcdCatalog Create()
-    {
-        var icd = TestIcd.WithFields(TestIcd.Message("shop.v1.Order", null, null));
-        return icd with { Messages = [icd.Messages[0] with { Sender = "kitchen", Receiver = "display" }, .. icd.Messages.Skip(1)] };
-    }
+    private static IcdCatalog Create() => TestIcd.WithFields(TestIcd.Message("shop.v1.Order", null, null));
 }

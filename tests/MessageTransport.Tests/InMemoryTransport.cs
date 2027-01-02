@@ -15,7 +15,7 @@ public sealed class InMemoryTransport : ITransport
 
     public TransportDescription Description { get; } = new("memory", "Memory",
         [new("password", "Password", SettingType.Secret, false)], [new("topic", "Topic", true)],
-        [TransportFeature.ConfirmsSending, TransportFeature.KnowsReceivers]);
+        [TransportFeature.ConfirmsSending, TransportFeature.KnowsReceivers, TransportFeature.ReadsAddresses]);
 
     public IAddressRules AddressRules { get; } = new Rules();
 
@@ -32,6 +32,20 @@ public sealed class InMemoryTransport : ITransport
     }
 
     public string? LabelOf(TransportMessage message, string name) => (string?)message.Properties[name];
+
+    /// <summary>The file looks like <c>{"oven.v1.Reading": "oven"}</c>.</summary>
+    public IReadOnlyDictionary<string, Address> ReadAddresses(ReadOnlyMemory<byte> file)
+    {
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(file.Span)!
+                .ToDictionary(m => m.Key, m => new Address(new Dictionary<string, string> { ["topic"] = m.Value }));
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new TransportException("It is not valid.");
+        }
+    }
 
     public void Create(Address address)
     {

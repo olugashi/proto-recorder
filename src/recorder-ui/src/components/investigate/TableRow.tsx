@@ -10,11 +10,6 @@ export const rowHeight = 30;
 
 export const cellSx = { px: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
 
-export interface MessageInfo {
-  name: string;
-  route: string;
-}
-
 interface Props {
   id: string;
   index: number;
@@ -22,7 +17,8 @@ interface Props {
   row: Row | undefined;
   columns: string[];
   template: string;
-  info: MessageInfo | undefined;
+  /** From the ICD. */
+  messageName: string | undefined;
   selected: boolean;
   onSelect: (index: number, number: number) => void;
 }
@@ -33,10 +29,10 @@ function cellText(row: Row, column: string, value: () => unknown): string {
   return valueText(value());
 }
 
-export const TableRow = memo(function TableRow({ id, index, row, columns, template, info, selected, onSelect }: Props) {
+export const TableRow = memo(function TableRow({ id, index, row, columns, template, messageName, selected, onSelect }: Props) {
   // The server sends the values of the fields only.
   const fields = columns.filter((c) => !c.startsWith('#'));
-  const name = row && (info?.name ?? row.typeName ?? row.hint ?? texts.notInIcd);
+  const name = row && (messageName ?? row.typeName ?? row.hint ?? texts.notInIcd);
 
   return (
     <Box
@@ -76,9 +72,6 @@ export const TableRow = memo(function TableRow({ id, index, row, columns, templa
               {name}
             </Box>
             {row.damaged && <Chip size="small" color="error" variant="outlined" label={texts.markDamaged} />}
-          </Box>
-          <Box role="gridcell" sx={cellSx}>
-            {info?.route}
           </Box>
           {columns.map((column) => (
             <Box role="gridcell" key={column} sx={cellSx}>

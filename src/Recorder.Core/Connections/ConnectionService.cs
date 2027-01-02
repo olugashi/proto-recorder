@@ -45,7 +45,8 @@ public sealed class ConnectionService(IEnumerable<ITransport> transports, ISetti
 
             var description = _transports[input.Kind].Description;
             var connection = new Connection(id ?? Guid.NewGuid().ToString("N"), name, input.Kind, input.AllowSending,
-                input.Settings.Where(s => description.Settings.Any(d => d.Name == s.Key && d.Type != SettingType.Secret)).ToDictionary(), input.MarkSent);
+                input.Settings.Where(s => description.Settings.Any(d => d.Name == s.Key && d.Type != SettingType.Secret)).ToDictionary(), input.MarkSent,
+                index >= 0 && connections[index].Kind == input.Kind ? connections[index].Addresses : null);
             if (index < 0)
             {
                 connections.Add(connection);
@@ -58,6 +59,35 @@ public sealed class ConnectionService(IEnumerable<ITransport> transports, ISetti
             var all = connections.ToDictionary(c => c.Id, c => c.Id == connection.Id ? kept : store.SecretsOf(c.Id));
             store.WriteConnections(connections, all);
             return connection;
+        }
+    }
+
+    /// <summary>Takes the addresses of the messages from a configuration file. They replace those of an earlier file.</summary>
+    public Outcome<Connection> LoadAddresses(string id, ReadOnlyMemory<byte> file)
+    {
+        lock (_lock)
+        {
+            if (Find(id) is not var (connection, transport, _))
+            {
+                return new Issue("connection-missing");
+            }
+
+            if (!transport.Description.Features.Contains(TransportFeature.ReadsAddresses))
+            {
+                return new Issue("addresses-not-supported");
+            }
+
+            try
+            {
+                var changed = connection with { Addresses = transport.ReadAddresses(file) };
+                store.WriteConnections([.. store.Connections.Select(c => c.Id == id ? changed : c)],
+                    store.Connections.ToDictionary(c => c.Id, c => store.SecretsOf(c.Id)));
+                return changed;
+            }
+            catch (TransportException ex)
+            {
+                return new Issue("addresses-invalid", ("reason", ex.Message));
+            }
         }
     }
 

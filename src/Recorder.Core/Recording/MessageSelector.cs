@@ -9,14 +9,16 @@ namespace Recorder.Core.Recording;
 /// <summary>Decides for each received message whether the plan includes it.</summary>
 internal sealed class MessageSelector
 {
-    private readonly IcdCatalog _icd;
     private readonly IMessageCodec _codec;
     private readonly MessageRecognizer _recognizer;
     private readonly Dictionary<string, IcdMessage> _messages;
     private readonly Dictionary<string, MessageFilter?> _filters = new(StringComparer.Ordinal);
 
     private MessageSelector(IcdCatalog icd, IMessageCodec codec, MessageRecognizer recognizer) =>
-        (_icd, _codec, _recognizer, _messages) = (icd, codec, recognizer, icd.Messages.ToDictionary(m => m.TypeName));
+        (Icd, _codec, _recognizer, _messages) = (icd, codec, recognizer, icd.Messages.ToDictionary(m => m.TypeName));
+
+    /// <summary>The ICD with the address that each message has in this recording.</summary>
+    public IcdCatalog Icd { get; }
 
     /// <summary>Says for a message that this program sent that it is left out.</summary>
     public required Predicate<TransportMessage> LeavesOut { get; init; }
@@ -64,7 +66,8 @@ internal sealed class MessageSelector
             return new Issue("plan-other-address-required");
         }
 
-        var recognizer = new MessageRecognizer(icd with { Messages = [.. messages.Values] }, transport.AddressRules);
+        icd = icd with { Messages = [.. icd.Messages.Select(m => messages[m.TypeName])] };
+        var recognizer = new MessageRecognizer(icd, transport.AddressRules);
         var selector = new MessageSelector(icd, codec, recognizer)
         {
             LeavesOut = plan.IncludeReplayed ? _ => false : message => SentMark.IsOn(message, transport),
@@ -106,7 +109,7 @@ internal sealed class MessageSelector
             return Selection.Included;
         }
 
-        var filtered = new FilteredMessage(new RecordedMessage(time, typeName, message), _messages[typeName], message.Body.Length, _icd, _codec);
+        var filtered = new FilteredMessage(new RecordedMessage(time, typeName, message), _messages[typeName], message.Body.Length, Icd, _codec);
         return filter.Matches(filtered) || filtered.Decoded!.Error is not null ? Selection.Included : Selection.Rejected;
     }
 

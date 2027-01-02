@@ -50,8 +50,6 @@ const unique = (values: string[]) => [...new Set(values.filter(Boolean))];
 
 export const addressParts = (messages: IcdMessage[]) =>
   unique(messages.flatMap((m) => Object.keys(m.address?.parts ?? {})));
-export const senders = (messages: IcdMessage[]) => unique(messages.map((m) => m.sender));
-export const receivers = (messages: IcdMessage[]) => unique(messages.map((m) => m.receiver));
 
 /** The field of a path, also of another element of a list. */
 export const fieldOf = (fields: FieldInfo[], path: string) =>
