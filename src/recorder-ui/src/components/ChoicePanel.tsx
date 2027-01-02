@@ -3,12 +3,13 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
-import type { AddressPart, Icd, IcdMessage } from '../api/types';
+import type { AddressPart, Connection, Icd, IcdMessage } from '../api/types';
 import { fromPlan, groupState, needsAddress, toggleMessages, toPlan } from '../model/choice';
 import { formatAddress } from '../model/format';
 import { searchMessages } from '../model/messages';
 import { texts } from '../texts';
 import { AddressDialog } from './AddressDialog';
+import { useLoadAddresses } from './LoadAddresses';
 import { MessageFilter } from './MessageFilter';
 import { MessageList, type Choosing } from './MessageList';
 import { OtherTraffic } from './OtherTraffic';
@@ -20,17 +21,28 @@ interface Props {
   parts: AddressPart[];
   session: RecordSession;
   canSend: boolean;
+  /** Null if its transport cannot read addresses from a file. */
+  addressesTo: Connection | null;
+  onAddresses: () => Promise<void>;
 }
 
-export function ChoicePanel({ icd, parts, session, canSend }: Props) {
+export function ChoicePanel({ icd, parts, session, canSend, addressesTo, onAddresses }: Props) {
   const { choice, setChoice, wrongFilters, view } = session;
   const [addressFor, setAddressFor] = useState<IcdMessage | null>(null);
+  const addresses = useLoadAddresses(icd, addressesTo ?? undefined, onAddresses);
   const shown = searchMessages(icd.messages, view.search);
   const allChosen = groupState(shown, choice.chosen) === true;
 
   const choosing: Choosing = {
     state: (messages) => groupState(messages, choice.chosen),
     toggle: (messages) => setChoice((old) => toggleMessages(old, messages)),
+    mark: ({ typeName, address }) =>
+      address &&
+      !choice.addresses[typeName] && (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ overflowWrap: 'anywhere' }}>
+          {formatAddress(address, parts)}
+        </Typography>
+      ),
     beside: (message) => {
       const { typeName, name } = message;
       if (!choice.chosen.has(typeName)) return null;
@@ -71,11 +83,13 @@ export function ChoicePanel({ icd, parts, session, canSend }: Props) {
         <Typography variant="h6" component="h2" sx={{ flex: 1 }}>
           {texts.chooseMessages}
         </Typography>
+        {addressesTo && addresses.button}
         <Button disabled={shown.length === 0} onClick={() => setChoice((old) => toggleMessages(old, shown))}>
           {allChosen ? texts.chooseNone : texts.chooseAll}
         </Button>
         <SavedChoices plan={() => toPlan(icd, choice)} onLoad={(plan) => setChoice(fromPlan(plan, icd))} />
       </Box>
+      {addresses.message}
       <MessageList messages={icd.messages} view={view} choosing={choosing} />
       <OtherTraffic
         addresses={choice.other}

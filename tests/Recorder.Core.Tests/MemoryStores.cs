@@ -73,7 +73,13 @@ internal sealed class MemoryRecordings : IRecordingStore, IRecordingWriter
 
     public bool Disposed { get; private set; }
 
-    public IRecordingWriter Create(NewRecording recording) => this;
+    public NewRecording? Created { get; private set; }
+
+    public IRecordingWriter Create(NewRecording recording)
+    {
+        Created = recording;
+        return this;
+    }
 
     public void Append(IReadOnlyList<RecordingEntry> entries)
     {

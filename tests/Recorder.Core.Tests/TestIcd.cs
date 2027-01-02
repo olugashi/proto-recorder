@@ -12,7 +12,7 @@ internal static class TestIcd
     /// <summary>One message <c>oven.v1.Reading</c> with fields of every shape, at the topic "oven".</summary>
     public static IcdCatalog WithFields(params IcdMessage[] others)
     {
-        var reading = new IcdMessage("oven.v1.Reading", "Reading", "oven", "", "", null, Topic("oven"));
+        var reading = new IcdMessage("oven.v1.Reading", "Reading", "oven", Topic("oven"));
         var icd = Create([reading, .. others]);
         var types = icd.Types.ToDictionary();
         types[reading.TypeName] = new IcdType(reading.TypeName, "", [
@@ -27,7 +27,7 @@ internal static class TestIcd
     public static Address Topic(string topic) => new(new Dictionary<string, string> { ["topic"] = topic });
 
     public static IcdMessage Message(string typeName, string? exchange, string? key) =>
-        new(typeName, typeName[(typeName.LastIndexOf('.') + 1)..], typeName.Split('.')[0], "", "", null,
+        new(typeName, typeName[(typeName.LastIndexOf('.') + 1)..], typeName.Split('.')[0],
             exchange is null ? null : Address(exchange, key!));
 
     public static Address Address(string exchange, string key) =>

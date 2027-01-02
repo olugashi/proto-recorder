@@ -21,8 +21,7 @@ public sealed record IcdCatalog(
 /// <param name="Name">Name in the UI: the short name, or the full name if two modules use the same one.</param>
 /// <param name="Module">Package without its version, such as <c>oven</c>.</param>
 /// <param name="Address">Null if the ICD defines no address.</param>
-public sealed record IcdMessage(
-    string TypeName, string Name, string Module, string Sender, string Receiver, double? RateHz, Address? Address);
+public sealed record IcdMessage(string TypeName, string Name, string Module, Address? Address);
 
 /// <summary>The fields of a message or a structure, in the order of the ICD.</summary>
 public sealed record IcdType(string FullName, string Description, IReadOnlyList<IcdField> Fields);

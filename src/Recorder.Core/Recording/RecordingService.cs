@@ -39,7 +39,7 @@ public sealed class RecordingService(
                 return new Issue("connection-missing");
             }
 
-            var selector = MessageSelector.Create(plan, catalog, transport, codec);
+            var selector = MessageSelector.Create(plan, connection.Complete(catalog), transport, codec);
             if (selector.Issue is { } issue)
             {
                 return issue;
@@ -49,7 +49,7 @@ public sealed class RecordingService(
             receiver = await transport.OpenReceiverAsync(settings, selector.Value!.Addresses, clock, ct);
             var started = clock.Now;
             var title = name.Trim() == "" ? $"{started.ToLocalTime():yyyy-MM-dd HH:mm:ss}" : name.Trim();
-            var writer = store.Create(new NewRecording(title, connection.Name, connection.Kind, started, catalog));
+            var writer = store.Create(new NewRecording(title, connection.Name, connection.Kind, started, selector.Value.Icd));
             _run = RecordingRun.Start(title, plan, started, receiver, selector.Value, writer, held, clock, time, limits);
 
             // The run disposes them now.

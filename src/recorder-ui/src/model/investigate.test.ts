@@ -113,7 +113,7 @@ describe('suggestions', () => {
 
   it('suggests the values after an operator, and replaces the whole value', () => {
     expect(items('state == ')).toEqual(['"IDLE"']);
-    expect(items('$sender == "Ov')).toEqual(['"Oven"']);
+    expect(items('$module == "Ov')).toEqual(['"oven"']);
     expect(items('state == "IDLE"')).toEqual([]);
     expect(suggest('state == "ID" && x', 12, words)).toEqual({ from: 9, to: 13, items: ['"IDLE"'] });
   });

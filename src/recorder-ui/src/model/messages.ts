@@ -1,4 +1,4 @@
-import type { IcdMessage } from '../api/types';
+import type { Address, Icd, IcdMessage } from '../api/types';
 import type { TreeRow } from './fields';
 
 /** Messages that contain the search text, without regard to upper and lower case. */
@@ -6,11 +6,17 @@ export function searchMessages(messages: IcdMessage[], search: string): IcdMessa
   const part = search.trim().toLowerCase();
   if (!part) return messages;
   return messages.filter((m) =>
-    [m.name, m.module, m.sender, m.receiver, ...Object.values(m.address?.parts ?? {})].some((value) =>
+    [m.name, m.module, ...Object.values(m.address?.parts ?? {})].some((value) =>
       value.toLowerCase().includes(part),
     ),
   );
 }
+
+/** The ICD with the addresses of a connection. */
+export const withAddresses = (icd: Icd, addresses: Record<string, Address> | null | undefined): Icd =>
+  addresses
+    ? { ...icd, messages: icd.messages.map((m) => ({ ...m, address: addresses[m.typeName] ?? m.address })) }
+    : icd;
 
 /** By module, in the order of the ICD. */
 export function groupByModule(messages: IcdMessage[]): [string, IcdMessage[]][] {

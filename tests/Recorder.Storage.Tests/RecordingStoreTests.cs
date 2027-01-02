@@ -184,6 +184,26 @@ public sealed class RecordingStoreTests : IDisposable
         { "import-not-a-recording", "PRAGMA application_id = 0" },
     };
 
+    /// <summary>Version 0.2 stored the sender, the receiver and the rate of each message.</summary>
+    [Fact]
+    public async Task A_file_of_an_older_version_is_imported()
+    {
+        var path = Path.Combine(_folder, Complete() + ".recording");
+        using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = $"UPDATE recording SET icd = json_set(icd, '$.Messages', json('[{SentMessage}]'))";
+            command.ExecuteNonQuery();
+        }
+
+        await using var file = File.OpenRead(path);
+        var imported = await _store.ImportAsync(file, default);
+        Assert.Null(imported.Issue);
+        var reader = _store.Open(imported.Value!.Id).Value!;
+        Assert.Equal("a.B", Assert.Single(reader.Icd.Messages).TypeName);
+    }
+
     [Theory]
     [MemberData(nameof(ForeignFiles))]
     public async Task A_changed_file_is_not_imported(string code, string statement)

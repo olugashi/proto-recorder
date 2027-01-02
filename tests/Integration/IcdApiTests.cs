@@ -39,6 +39,19 @@ public class IcdApiTests
         Assert.Equal("Bakery", await Name(host));
     }
 
+    /// <summary>Version 0.2 stored the sender, the receiver and the rate.</summary>
+    [Fact]
+    public async Task An_icd_that_an_older_version_stored_is_used()
+    {
+        await using var host = await RunningHost.Start();
+        await File.WriteAllTextAsync(Path.Combine(host.Folder, "icd.json"), """
+            {"Name":"Old","Version":"1","Types":{"a.B":{"FullName":"a.B","Description":"","Fields":[]}},"Enums":{},
+            "Messages":[{"TypeName":"a.B","Name":"B","Module":"a","Sender":"x","Receiver":"y","RateHz":2,"Address":null}]}
+            """);
+        await host.Restart();
+        Assert.Equal("Old", await Name(host));
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("not JSON")]

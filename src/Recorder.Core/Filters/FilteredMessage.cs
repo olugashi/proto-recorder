@@ -32,8 +32,6 @@ internal sealed class FilteredMessage(RecordedMessage recorded, IcdMessage? mess
                 {
                     MessageLevel.Module => message?.Module,
                     MessageLevel.Message => message?.Name,
-                    MessageLevel.Sender => message?.Sender,
-                    MessageLevel.Receiver => message?.Receiver,
                     MessageLevel.Time => Microseconds(recorded.Time),
                     MessageLevel.Size => size,
                     MessageLevel.Hint => recorded.Message.TypeHint,

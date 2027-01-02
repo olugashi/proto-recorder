@@ -48,6 +48,24 @@ public class ConnectionServiceTests
         Assert.Equal("connection-missing", _service.Delete(id)!.Code);
     }
 
+    /// <summary>REC-015.</summary>
+    [Fact]
+    public void Addresses_are_kept_until_another_file_is_loaded()
+    {
+        var id = Save(null, "A", new() { ["password"] = "1" }).Value!.Id;
+        Assert.Null(_service.LoadAddresses(id, """{"oven.v1.Reading":"first"}"""u8.ToArray()).Issue);
+        Save(id, "B", []);
+        Assert.Equal(TestIcd.Topic("first"), _service.All[0].Addresses!["oven.v1.Reading"]);
+        Assert.Equal("1", _store.SecretsOf(id)["password"]);
+
+        Assert.Equal("addresses-invalid", _service.LoadAddresses(id, "x"u8.ToArray()).Issue!.Code);
+        Assert.Equal("connection-missing", _service.LoadAddresses("x", "{}"u8.ToArray()).Issue!.Code);
+        Assert.Single(_service.All[0].Addresses!);
+
+        _service.LoadAddresses(id, """{"shop.v1.Order":"second"}"""u8.ToArray());
+        Assert.Equal(["shop.v1.Order"], _service.All[0].Addresses!.Keys);
+    }
+
     [Fact]
     public async Task A_test_uses_the_stored_password_unless_another_is_typed()
     {

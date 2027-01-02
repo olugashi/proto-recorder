@@ -119,7 +119,7 @@ describe('messages', () => {
   it('searches, shows that nothing matches, and clears with Escape', async () => {
     const { user } = start(json(sample));
     const search = await screen.findByRole('textbox', { name: texts.searchLabel });
-    await user.type(search, 'kitchen');
+    await user.type(search, 'shop');
     expect(screen.queryByRole('treeitem', { name: /OvenReading/ })).toBeNull();
     expect(item(/Order/)).toBeTruthy();
 

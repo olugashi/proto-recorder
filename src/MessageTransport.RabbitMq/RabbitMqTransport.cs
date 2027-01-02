@@ -33,7 +33,7 @@ public sealed class RabbitMqTransport : ITransport
             new(RabbitMqAddressRules.Exchange, "Exchange", true),
             new(RabbitMqAddressRules.RoutingKey, "Routing key", false, "* is one word, # is any number of words, and empty is all. A direct exchange needs the exact key."),
         ],
-        [TransportFeature.ConfirmsSending, TransportFeature.KnowsReceivers]);
+        [TransportFeature.ConfirmsSending, TransportFeature.KnowsReceivers, TransportFeature.ReadsAddresses]);
 
     public IAddressRules AddressRules { get; } = new RabbitMqAddressRules();
 
@@ -41,6 +41,8 @@ public sealed class RabbitMqTransport : ITransport
         message with { Properties = AmqpProperties.WithHeader(message.Properties, name, text) };
 
     public string? LabelOf(TransportMessage message, string name) => AmqpProperties.HeaderOf(message.Properties, name);
+
+    public IReadOnlyDictionary<string, Address> ReadAddresses(ReadOnlyMemory<byte> file) => RabbitMqAddressFile.Read(file);
 
     public async Task TestAsync(ConnectionSettings settings, CancellationToken ct)
     {

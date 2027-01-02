@@ -5,8 +5,6 @@ internal static class MessageLevel
 {
     public const string Module = "$module";
     public const string Message = "$message";
-    public const string Sender = "$sender";
-    public const string Receiver = "$receiver";
     public const string Address = "$address";
     public const string Time = "$time";
     public const string Size = "$size";
@@ -16,5 +14,5 @@ internal static class MessageLevel
     public const string Damaged = "$damaged";
 
     public static IReadOnlySet<string> All { get; } =
-        new HashSet<string> { Module, Message, Sender, Receiver, Address, Time, Size, Property, Hint, Recognized, Damaged };
+        new HashSet<string> { Module, Message, Address, Time, Size, Property, Hint, Recognized, Damaged };
 }

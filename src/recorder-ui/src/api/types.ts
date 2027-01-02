@@ -10,9 +10,6 @@ export interface IcdMessage {
   typeName: string;
   name: string;
   module: string;
-  sender: string;
-  receiver: string;
-  rateHz: number | null;
   address: { parts: Record<string, string> } | null;
 }
 
@@ -57,6 +54,7 @@ export interface Transport {
   name: string;
   settings: Setting[];
   addressParts: AddressPart[];
+  features: string[];
 }
 
 export interface Setting {
@@ -83,6 +81,8 @@ export interface Connection {
   markSent: boolean;
   settings: Record<string, string>;
   storedSecrets: string[];
+  /** From a configuration file, by the full name of the message. They replace those of the ICD. */
+  addresses: Record<string, Address> | null;
 }
 
 export interface ConnectionInput {

@@ -16,6 +16,11 @@ public interface ITransport
     /// <summary>Returns the text that <see cref="WithLabel"/> added, or null. It never fails because of the message.</summary>
     string? LabelOf(TransportMessage message, string name);
 
+    /// <summary>Reads where each message is sent to from a configuration file. Needs <see cref="TransportFeature.ReadsAddresses"/>.</summary>
+    /// <returns>The addresses by the full name of the message, such as <c>oven.v1.OvenReading</c>. At least one.</returns>
+    /// <exception cref="TransportException">The file has no such addresses. The text never contains a password of the file.</exception>
+    IReadOnlyDictionary<string, Address> ReadAddresses(ReadOnlyMemory<byte> file);
+
     /// <summary>Connects and disconnects.</summary>
     /// <exception cref="TransportException">The connection does not work.</exception>
     Task TestAsync(ConnectionSettings settings, CancellationToken ct);
@@ -124,6 +129,9 @@ public enum TransportFeature
 
     /// <summary>A sender knows whether somebody receives the address.</summary>
     KnowsReceivers,
+
+    /// <summary>It can read addresses from a configuration file.</summary>
+    ReadsAddresses,
 }
 
 /// <param name="Default">Value in the form of a new connection.</param>

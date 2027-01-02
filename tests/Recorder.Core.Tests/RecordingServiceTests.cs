@@ -18,16 +18,17 @@ public sealed class RecordingServiceTests : IAsyncLifetime
     private readonly InMemoryTransport _transport = new();
     private readonly MemoryRecordings _store = new();
     private readonly CurrentIcd _icd = new(new NoLoader(), new MemoryCatalog(TestIcd.WithFields(
-        new IcdMessage(Order, "Order", "shop", "", "", null, TestIcd.Topic("shop")),
-        new IcdMessage("shop.v1.Bill", "Bill", "shop", "", "", null, null))));
+        new IcdMessage(Order, "Order", "shop", TestIcd.Topic("shop")),
+        new IcdMessage("shop.v1.Bill", "Bill", "shop", null))));
 
     private readonly RecordingService _service;
     private readonly string _connection;
+    private readonly ConnectionService _connections;
     private IMessageSender _sender = null!;
 
     public RecordingServiceTests()
     {
-        var connections = new ConnectionService([_transport], new MemorySettings());
+        var connections = _connections = new ConnectionService([_transport], new MemorySettings());
         _connection = connections.Save(null, new ConnectionInput("Test", "memory", false, new Dictionary<string, string>()),
             new Dictionary<string, string?>()).Value!.Id;
         _service = new RecordingService(_icd, connections, new JsonCodec(), _store, TimeProvider.System,
@@ -41,6 +42,23 @@ public sealed class RecordingServiceTests : IAsyncLifetime
     public async Task InitializeAsync() => _sender = await _transport.OpenSenderAsync(new(new Dictionary<string, string>()), default);
 
     public async Task DisposeAsync() => await _service.DisposeAsync();
+
+    /// <summary>REC-015: a typed address, then the file, then the ICD.</summary>
+    [Fact]
+    public async Task The_addresses_of_the_connection_are_used()
+    {
+        const string bill = "shop.v1.Bill";
+        _connections.LoadAddresses(_connection, """{"oven.v1.Reading":"other","shop.v1.Order":"other","shop.v1.Bill":"own"}"""u8.ToArray());
+        await Start(new PlannedMessage(Reading), new PlannedMessage(Order, TestIcd.Topic("shop")), new PlannedMessage(bill));
+        foreach (var topic in new[] { "oven", "other", "shop", "own" })
+        {
+            await Send(topic, "{}");
+        }
+
+        await _service.StopAsync();
+        Assert.Equal([Reading, Order, bill], _store.Messages.Select(m => m.TypeName));
+        Assert.Equal([TestIcd.Topic("other"), TestIcd.Topic("shop"), TestIcd.Topic("own")], _store.Created!.Icd.Messages.Select(m => m.Address));
+    }
 
     [Fact]
     public async Task Chosen_messages_are_recorded_and_counted()

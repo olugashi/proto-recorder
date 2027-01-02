@@ -1,3 +1,4 @@
+using Recorder.Core;
 using Recorder.Core.Connections;
 
 namespace Recorder.Host.Api;
@@ -15,16 +16,24 @@ internal static class ConnectionEndpoints
         app.MapPut("/api/connections/{id}", (string id, ConnectionRequest request, ConnectionService connections) => Save(id, request, connections));
         app.MapDelete("/api/connections/{id}", (string id, ConnectionService connections) => Answers.Of(connections.Delete(id)));
 
+        // The body is a configuration file. Only its addresses are kept.
+        app.MapPut("/api/connections/{id}/addresses", async (string id, HttpRequest request, ConnectionService connections, CancellationToken ct) =>
+        {
+            using var file = new MemoryStream();
+            await request.Body.CopyToAsync(file, ct);
+            return Answer(connections.LoadAddresses(id, file.ToArray()), connections);
+        });
+
         // Tests the values in the form. The ID tells where the stored passwords are.
         app.MapPost("/api/connections/test", async (string? id, ConnectionRequest request, ConnectionService connections, CancellationToken ct) =>
             Answers.Of(await connections.TestAsync(id, request.Input, request.Secrets, ct)));
     }
 
-    private static IResult Save(string? id, ConnectionRequest request, ConnectionService connections)
-    {
-        var result = connections.Save(id, request.Input, request.Secrets);
-        return result.Issue is { } issue ? Answers.Of(issue) : Results.Ok(Answer(result.Value!, connections));
-    }
+    private static IResult Save(string? id, ConnectionRequest request, ConnectionService connections) =>
+        Answer(connections.Save(id, request.Input, request.Secrets), connections);
+
+    private static IResult Answer(Outcome<Connection> result, ConnectionService connections) =>
+        result.Issue is { } issue ? Answers.Of(issue) : Results.Ok(Answer(result.Value!, connections));
 
     private static object Answer(Connection connection, ConnectionService connections) => new
     {
@@ -34,6 +43,7 @@ internal static class ConnectionEndpoints
         connection.AllowSending,
         connection.MarkSent,
         connection.Settings,
+        connection.Addresses,
         StoredSecrets = connections.SecretNamesOf(connection.Id),
     };
 

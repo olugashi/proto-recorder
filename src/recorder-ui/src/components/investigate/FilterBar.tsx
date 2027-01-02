@@ -8,7 +8,6 @@ import { useMemo, useState } from 'react';
 import type { Icd, SearchStatus } from '../../api/types';
 import {
   describeCondition,
-  equalsAny,
   isTimeCondition,
   messageCondition,
   originOf,
@@ -18,11 +17,10 @@ import {
   type TimeBounds,
 } from '../../model/condition';
 import { formatCount } from '../../model/format';
-import { addressParts, receivers, senders, type FieldInfo } from '../../model/paths';
+import { addressParts, type FieldInfo } from '../../model/paths';
 import { vocabulary } from '../../model/suggest';
 import { texts } from '../../texts';
 import { FilterIssue } from '../FilterIssue';
-import { CheckList } from './CheckList';
 import { ConditionInput } from './ConditionInput';
 import { FilterChip } from '../FilterChip';
 import { MessagePicker } from './MessagePicker';
@@ -35,7 +33,6 @@ import { subjectOf, ValueForm, type ValueSubject } from '../ValueForm';
 type Place = { replaces: number | null } & (
   | { kind: 'message'; chosen: string[] }
   | { kind: 'time'; bounds: TimeBounds }
-  | { kind: '$sender' | '$receiver'; values: string[] }
   | { kind: 'value'; subject: ValueSubject; comparison: Comparison | null }
   | { kind: 'more' }
 );
@@ -119,21 +116,6 @@ export function FilterBar(props: Props) {
           />
         );
       }
-      case '$sender':
-      case '$receiver': {
-        const current = place.replaces === null ? null : originOf(conditions[place.replaces] ?? '', icd.messages);
-        const checked = current?.kind === place.kind ? current.values : [];
-        const values = place.kind === '$sender' ? senders(icd.messages) : receivers(icd.messages);
-        return (
-          <Box sx={{ py: 1, minWidth: 220 }}>
-            <CheckList
-              options={values.map((value) => ({ value, label: value }))}
-              checked={checked}
-              onChange={(next) => putChoice(place, position, equalsAny(place.kind, next))}
-            />
-          </Box>
-        );
-      }
       case 'time':
         return (
           <TimeForm
@@ -166,9 +148,7 @@ export function FilterBar(props: Props) {
               if (choice === 'text') {
                 setWriting({ text: '', replaces: null });
                 close();
-              } else if (choice === '$sender' || choice === '$receiver')
-                setOpen({ position, place: { kind: choice, values: [], replaces: null } });
-              else setOpen({ position, place: { kind: 'value', subject: choice, comparison: null, replaces: null } });
+              } else setOpen({ position, place: { kind: 'value', subject: choice, comparison: null, replaces: null } });
             }}
             onToggle={(condition) => {
               const index = conditions.indexOf(condition);

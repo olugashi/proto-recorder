@@ -8,7 +8,7 @@
 
 ```ts
 interface Icd { name: string; version: string; messages: IcdMessage[]; types: Record<string, IcdType>; enums: Record<string, IcdEnum> }
-interface IcdMessage { typeName: string; name: string; module: string; sender: string; receiver: string; rateHz: number | null; address: { parts: Record<string, string> } | null }
+interface IcdMessage { typeName: string; name: string; module: string; address: { parts: Record<string, string> } | null }
 interface IcdType { fullName: string; description: string; fields: IcdField[] }
 interface IcdField { number: number; name: string; kind: string; typeName: string | null; repeated: boolean; map: boolean; optional: boolean; oneOf: string | null; description: string; unit: string | null; min: number | null; max: number | null }
 interface IcdEnum { fullName: string; description: string; values: { number: number; name: string; description: string }[] }
@@ -20,8 +20,8 @@ interface Issue { code: string; parameters: Record<string, string> }
 ## Layout
 
 - **Header:** "Proto Recorder", the name and version of the ICD, the button "Load ICD…", and the button for light or dark colours.
-- **Left, 380 px:** search box, then the messages in groups by module. A group can be collapsed, and shows its count. Each row shows the name, and below it `sender → receiver`.
-- **Right:** the selected message: name, description, sender, receiver, rate, each part of the address with its name (`_` shown as a space, first letter in capitals), and the fields as a tree.
+- **Left, 380 px:** search box, then the messages in groups by module. A group can be collapsed, and shows its count. Each row shows the name.
+- **Right:** the selected message: name, description, each part of the address if the ICD has one, with its name (`_` shown as a space, first letter in capitals), and the fields as a tree.
 - **Field in the tree:** name, type in plain words (`number`, `text`, `yes/no`, `bytes`, the enum or structure name; `list of …`; `map of … to …`), unit and range such as `°C, 0 … 350`, "optional" for a simple type that can be missing, "one of <group>", and the description. A structure opens to its fields, and an enum to its values.
 
 ## Actions
@@ -29,7 +29,7 @@ interface Issue { code: string; parameters: Record<string, string> }
 - **Load ICD…** opens a file dialog for `.nupkg` and `.binpb`. A file can also be dropped anywhere on the window.
 - A `.nupkg` first asks: "This package contains code, and loading it runs the code. Load it only if you trust its source." Buttons: "Load" and "Cancel". A `.binpb` needs no question.
 - On the issue `icd-identity-required`, a dialog asks for "Name" and "Version" (both required) and sends the same file again.
-- **Search** finds a part of the name, module, sender, receiver, or any address part, without regard to upper and lower case.
+- **Search** finds a part of the name, module, or any address part, without regard to upper and lower case.
 
 ## States
 

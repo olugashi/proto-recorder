@@ -69,8 +69,9 @@ A NuGet package contains code, and loading it runs that code. Load only packages
 ### Record
 
 1. Create a connection with "Connections…".
-2. On the screen "Record", choose the messages, and press "Start recording".
-3. The screen "Recordings" shows the result. A recording is one file, which can be exported to another computer.
+2. On the screen "Record", press "Load addresses…" and choose the configuration file of the system (JSON), if the ICD contains no addresses. Only the addresses are kept, not the password.
+3. Choose the messages, and press "Start recording".
+4. The screen "Recordings" shows the result. A recording is one file, which can be exported to another computer.
 
 Recording takes no message away from the system. If messages are missing, the recording says so.
 

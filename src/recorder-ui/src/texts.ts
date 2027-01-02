@@ -28,13 +28,7 @@ export const texts = {
 
   searchLabel: 'Search messages',
   messageList: 'Messages',
-  route: (sender: string, receiver: string) => `${sender || 'not defined'} → ${receiver || 'not defined'}`,
 
-  sender: 'Sender',
-  receiver: 'Receiver',
-  rate: 'Rate',
-  rateValue: (hz: number) => `${hz} Hz`,
-  notDefined: 'Not defined',
   fields: 'Fields',
   noFields: 'This message has no fields.',
 
@@ -108,6 +102,10 @@ export const texts = {
       : `${n.toLocaleString('en-US')} messages were left out, because this program sent them.`,
 
   connection: 'Connection',
+  loadAddresses: 'Load addresses…',
+  addressesLoaded: (count: number, connection: string) =>
+    `Addresses loaded for ${count} ${count === 1 ? 'message' : 'messages'}. The connection ${connection} keeps them.`,
+  addressesUnknown: (names: string[]) => `Not in the ICD: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}.`,
   fromConnection: (name: string) => `From the connection ${name}`,
   recordingName: 'Name (optional)',
   startRecording: 'Start recording',
@@ -204,8 +202,6 @@ export const texts = {
   levels: {
     $message: 'Message',
     $module: 'Module',
-    $sender: 'From',
-    $receiver: 'To',
     $time: 'Time',
     $size: 'Size',
     $hint: 'Hint',
@@ -237,7 +233,6 @@ export const texts = {
   timeLineHelp: 'Drag to show only a time. Click to go there.',
   columnTime: 'Time',
   columnMessage: 'Message',
-  columnRoute: 'From → to',
   columnNumber: 'Number',
   columns: 'Columns',
   searchColumns: 'Search fields',
@@ -347,6 +342,8 @@ export const texts = {
 
   issues: {
     'sending-not-allowed': 'The connection {name} does not allow sending.',
+    'addresses-invalid': 'The addresses cannot be read from this file: {reason}',
+    'addresses-not-supported': 'This kind of connection cannot read addresses from a file.',
     'connection-changed': 'The connection {name} was changed. Stop this replay and start it again.',
     'replay-transport-differs': 'This connection is of another kind than the recording.',
     'replay-running': 'A replay is already running. Stop it first.',
