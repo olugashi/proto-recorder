@@ -101,7 +101,7 @@ The codec is stricter than the generated classes in two places: it reports damag
 3. Register it with one line in `Composition.cs`.
 4. Its `Features` say what it supports, such as a confirmation.
 
-The addresses in an ICD from proto-icd have the parts `exchange` and `routing_key`, because proto-icd has no others yet. For a transport with other parts, the user enters the addresses once and saves them as a choice.
+An ICD from proto-icd 0.5.0 or older has addresses with the parts `exchange` and `routing_key`. A newer one has no addresses. Without an address that fits the transport, the user enters the addresses once and saves them as a choice.
 
 `InMemoryTransport` in the tests has addresses with one part. It passes the same contract tests, and proves that the ports do not depend on RabbitMQ.
 

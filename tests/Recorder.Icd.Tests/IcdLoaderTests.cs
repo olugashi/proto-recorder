@@ -1,5 +1,7 @@
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Google.Protobuf;
 using Recorder.Core.Icd;
 using Recorder.Core.Ports;
@@ -39,6 +41,19 @@ public class IcdLoaderTests
         Assert.Equal(("Temperature of the air.", "°C", 0d, 350d),
             (temperature.Description, temperature.Unit, temperature.Min, temperature.Max));
         Assert.Equal("What the oven does.", icd.Enums["oven.v1.OvenMode"].Description);
+    }
+
+    /// <summary>proto-icd after 0.5.0 exports no addresses. It marks a message with one line.</summary>
+    [Fact]
+    public void A_package_without_addresses_has_its_messages()
+    {
+        var icd = _loader.Load(PackageWithoutAddresses()).Value!;
+
+        var message = Assert.Single(icd.Messages, m => m.TypeName == "oven.v1.OvenReading");
+        Assert.Null(message.Address);
+        Assert.Equal(("", "", null), (message.Sender, message.Receiver, message.RateHz));
+        Assert.Equal("Current state of an oven.", icd.Types["oven.v1.OvenReading"].Description);
+        Assert.DoesNotContain(icd.Messages, m => m.TypeName == "common.v1.Dough");
     }
 
     [Fact]
@@ -125,6 +140,24 @@ public class IcdLoaderTests
         var issue = _loader.Load(EmptyPackage("<id>A</id><version>1</version>")).Issue!;
         Assert.Equal("icd-package-invalid", issue.Code);
         Assert.Contains("no library", issue.Parameters["reason"]);
+    }
+
+    private static byte[] PackageWithoutAddresses()
+    {
+        using var stream = new MemoryStream();
+        stream.Write(Samples.Package);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, true))
+        {
+            var comments = archive.Entries.Single(e => e.FullName.StartsWith("lib/", StringComparison.Ordinal) && e.Name.EndsWith(".xml", StringComparison.Ordinal));
+            using var file = comments.Open();
+            var text = new StreamReader(file).ReadToEnd();
+            text = Regex.Replace(text, "Sent by: .*", "Kind: message");
+            text = Regex.Replace(text, "(Received by|Messages per second|Exchange|Routing key): .*", "");
+            file.SetLength(0);
+            file.Write(Encoding.UTF8.GetBytes(text));
+        }
+
+        return stream.ToArray();
     }
 
     private static byte[] EmptyPackage(string metadata)
