@@ -15,7 +15,8 @@ namespace Recorder.Icd;
 /// <list type="bullet">
 /// <item>the options <c>icd.v1.message</c> and <c>icd.v1.field</c>, in the files of an ICD project. They are found by
 /// name, because their numbers are provisional.</item>
-/// <item>lines in the comments, such as <c>Exchange: icd.oven</c>, in an exported package.</item>
+/// <item>lines in the comments, such as <c>Kind: message</c>, in an exported package. Only packages of proto-icd 0.5.0
+/// and older have an address, and they do not have this line.</item>
 /// </list>
 /// </summary>
 internal sealed partial class CatalogBuilder
@@ -26,7 +27,8 @@ internal sealed partial class CatalogBuilder
 
     /// <summary>The labels of proto-icd, and the part of an address that each one contains.</summary>
     private static readonly (string Label, string Part)[] AddressLabels = [("Exchange", "exchange"), ("Routing key", "routing_key")];
-    private static readonly string[] MessageLabels = ["Sent by", "Received by", "Messages per second", "Exchange", "Routing key"];
+    private static readonly string[] OldMessageLabels = ["Sent by", "Received by", "Messages per second", "Exchange", "Routing key"];
+    private static readonly string[] MessageLabels = ["Kind", .. OldMessageLabels];
     private static readonly string[] FieldLabels = ["Unit", "Minimum", "Maximum"];
 
     private readonly IComments _comments;
@@ -117,7 +119,7 @@ internal sealed partial class CatalogBuilder
         else
         {
             var comment = _comments.Of(type);
-            if (!MessageLabels.Any(label => Line(comment, label) is not null))
+            if (Line(comment, "Kind") != "message" && !OldMessageLabels.Any(label => Line(comment, label) is not null))
             {
                 return null;
             }

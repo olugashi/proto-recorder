@@ -120,6 +120,7 @@ public sealed class ReplayServiceTests : IAsyncDisposable
         // An hour between the messages: none of them leaves by itself.
         var summary = await Prepare(Enumerable.Range(0, 5).Select(i => Message(i * 3600, Reading, $"{i}")).ToArray());
         await Begin(summary, Original);
+        // A message counts as sent a moment before the next one is known.
         await Until(s => s.Sent == 1 && s.NextIn > TimeSpan.Zero);
         Assert.Equal("replay-running", await Refusal(Request(summary, Connection("Second"), Original)));
         Assert.True(_service!.IsReading("1"));
@@ -132,7 +133,7 @@ public sealed class ReplayServiceTests : IAsyncDisposable
 
         await _service.StepAsync(default);
         await _service.StepAsync(default);
-        status = await Until(s => s.Sent == 3 && s.Counts.Accepted == 3);
+        status = await Until(s => s.Sent == 3 && s.Counts.Accepted == 3 && s.NextIn > TimeSpan.Zero);
         Assert.Equal((ReplayState.Paused, 0L), (status.State, status.Late));
 
         // The time went on with the messages, so the next one is an hour away again.
