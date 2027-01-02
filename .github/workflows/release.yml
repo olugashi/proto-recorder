@@ -1,0 +1,41 @@
+# Publishes the version in Directory.Build.props. A maintainer starts it: Actions > Release > Run workflow.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  ci:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ProtoRecorder-*
+          merge-multiple: true
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          awk -v version="$version" '/^## /{found = ($2 == version); next} found' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for $version."
+            exit 1
+          fi
+          # The names have no version, so that the links to the latest version never change.
+          for file in ProtoRecorder-Setup.exe ProtoRecorder-linux-x64.tar.gz ProtoRecorder-docker.tar.gz; do sha256sum "$file" > "$file.sha256"; done
+          gh release create "v$version" ProtoRecorder-Setup.exe* ProtoRecorder-*.tar.gz* \
+            --target "$GITHUB_SHA" --title "proto-recorder $version" --notes-file notes.md

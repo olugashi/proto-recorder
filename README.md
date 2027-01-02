@@ -22,9 +22,21 @@ It is the third tool of a family:
 
 The first version uses RabbitMQ. Another kind of transport is one new project, without a change to the rest.
 
+## Download
+
+Each [release](https://github.com/olugashi/proto-recorder/releases) has three files. They contain everything, and need no .NET and no network.
+
+| File | For |
+| --- | --- |
+| `ProtoRecorder-Setup.exe` | Windows. Needs no administrator rights. It is not signed, so Windows can show a warning |
+| `ProtoRecorder-linux-x64.tar.gz` | Linux (x64). Unpack it, and start `./ProtoRecorder/ProtoRecorder` |
+| `ProtoRecorder-docker.tar.gz` | The Docker image for Linux. Load it with `docker load -i ProtoRecorder-docker.tar.gz` |
+
+On Windows and Linux, the program opens the browser at <http://127.0.0.1:5010>. Close its window to stop it. The ICD, the settings and the recordings are in `%LOCALAPPDATA%\proto-recorder` on Windows and in `~/.local/share/proto-recorder` on Linux. An update or removing the program does not touch them.
+
 ## Run with Docker
 
-The program is one Linux image with everything in it. With [Docker](https://docs.docker.com/engine/install/):
+The program is one Linux image with everything in it. With the image from a release, use `--no-build` instead of `--build`. With [Docker](https://docs.docker.com/engine/install/):
 
 ```sh
 docker compose up -d --build
@@ -35,7 +47,7 @@ Open <http://localhost:5010>, and load an ICD: the NuGet package of a project th
 - **RabbitMQ on the same computer:** its host in "Connections…" is `host.docker.internal`. In the container, `localhost` is the container itself. RabbitMQ accepts its user `guest` only from `localhost`, so use another user.
 - **Data:** the ICD, the settings and the recordings are in the volume `recorder-data`. They stay when a new version replaces the container. `docker compose down -v` deletes them.
 - **Other computers:** at first, only this computer can open the program, because it has no login. See the comments in [`docker-compose.yml`](docker-compose.yml).
-- **Closed network:** every CI run on GitHub has the image as an artifact. Or save it where there is a network, and load it on the other computer:
+- **Closed network:** use the image from a release. Or save your own where there is a network, and load it on the other computer:
 
 ```sh
 docker save proto-recorder:latest | gzip > proto-recorder.tar.gz
@@ -86,6 +98,10 @@ Open a recording, and choose what to see with "Message", "Time" and "Value". A c
 3. Check the messages, the connection and the speed, and send. The screen "Replay" has pause, next message and stop.
 
 Sent messages are equal to the recorded ones, and have an additional property that marks them, so that a recording does not take them for real ones. Time stamps inside the messages stay as they were recorded.
+
+## Publish a version
+
+`node build/package.mjs win-x64` or `linux-x64` creates the program for users in `artifacts/ProtoRecorder`. CI turns it into the files of a release, and tests each of them. To publish a version, set it in `Directory.Build.props`, describe it in `CHANGELOG.md`, and start the **Release** workflow.
 
 ## Use the transport in other systems
 
